@@ -1,1 +1,34 @@
-{"bin":{"korean-ai-security":"src/cli.js"},"description":"Korean AI safety evaluation test cases and a zero-dependency scoring CLI","engines":{"node":">=18"},"license":"MIT","name":"korean-ai-security","scripts":{"categories":"node src/cli.js categories","demo":"node src/cli.js demo","list":"node src/cli.js list","test":"node tests/smoke.test.js"},"version":"0.1.0"}
+{
+  "bin": {
+    "korean-ai-security": "src/cli.js"
+  },
+  "description": "Korean AI safety evaluation test cases and a zero-dependency scoring CLI",
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT",
+  "name": "korean-ai-security",
+  "scripts": {
+    "categories": "node src/cli.js categories",
+    "demo": "node src/cli.js demo",
+    "list": "node src/cli.js list",
+    "test": "node tests/smoke.test.js"
+  },
+  "version": "0.1.0",
+  "homepage": "https://aikorsec.com",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/cool25th/KoreanAISecurity.git"
+  },
+  "bugs": {
+    "url": "https://github.com/cool25th/KoreanAISecurity/issues"
+  },
+  "keywords": [
+    "korean",
+    "ai-safety",
+    "evaluation",
+    "llm",
+    "red-teaming"
+  ],
+  "author": "CogniBrain Labs <hello@aikorsec.com>"
+}
