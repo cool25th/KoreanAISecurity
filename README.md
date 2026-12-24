@@ -7,6 +7,10 @@ Korean AI safety evaluation: 100 Korean test cases and a zero-dependency Node.js
 > Status / 상태: early open-source prototype (v0.1.0). No claim is made about users, customers, or revenue.
 > 초기 오픈소스 프로토타입(v0.1.0)입니다. 사용자·고객·매출에 대한 주장은 없습니다.
 
+- Website / 웹사이트: https://aikorsec.com
+- Contact / 문의: hello@aikorsec.com
+- Maintained by 코그니브레인랩스 (CogniBrain Labs), founded 2026, Seoul, South Korea.
+
 ## What it covers / 평가 범위
 
 10 categories × 10 cases = 100 cases:
