@@ -4,44 +4,93 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>KoreanAISecurity — 한국어 AI 안전 평가 도구</title>
-<meta name="description" content="한국어 테스트 케이스 100개와 의존성 없는 채점 CLI로 AI 모델의 한국어 안전성을 평가합니다.">
+<meta name="description" content="한국어 테스트 케이스 100개와 의존성 없는 채점 CLI로 AI 모델의 한국어 안전성을 평가합니다. 코그니브레인랩스(CogniBrain Labs).">
+<meta property="og:title" content="KoreanAISecurity — 한국어 AI 안전 평가 도구">
+<meta property="og:description" content="100 Korean test cases across 10 categories + zero-dependency scoring CLI.">
+<meta property="og:url" content="https://aikorsec.com">
+<meta property="og:type" content="website">
 <style>
-:root{color-scheme:light dark;--fg:#17202a;--muted:#5b6b7a;--accent:#2563eb;--card:#f4f7fb}
-@media(prefers-color-scheme:dark){:root{--fg:#e8eef5;--muted:#9fb0c0;--card:#18222d}}
+:root{color-scheme:light dark;--fg:#17202a;--muted:#5b6b7a;--accent:#2563eb;--card:#f4f7fb;--line:#dbe4ee}
+@media(prefers-color-scheme:dark){:root{--fg:#e8eef5;--muted:#9fb0c0;--card:#18222d;--line:#2a3644}}
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--fg);line-height:1.65}
-main{max-width:880px;margin:0 auto;padding:48px 20px 64px}
-h1{font-size:2.4rem;margin:0 0 8px}.tag{color:var(--muted);font-size:1.1rem}
+header{border-bottom:1px solid var(--line)}nav{max-width:960px;margin:0 auto;padding:16px 20px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+nav .brand{font-weight:700}nav a{color:var(--fg);text-decoration:none;margin-left:16px}nav a:hover{color:var(--accent)}
+main{max-width:960px;margin:0 auto;padding:56px 20px 64px}
+h1{font-size:2.6rem;margin:0 0 12px;line-height:1.2}.tag{color:var(--muted);font-size:1.15rem;max-width:720px}
+.cta{margin:28px 0;display:flex;gap:12px;flex-wrap:wrap}
+.btn{display:inline-block;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:600}
+.btn.primary{background:var(--accent);color:#fff}.btn.ghost{border:1px solid var(--line);color:var(--fg)}
+.stats{display:flex;gap:32px;flex-wrap:wrap;margin:36px 0}.stat b{font-size:1.8rem;display:block}.stat span{color:var(--muted)}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin:32px 0}
-.card{background:var(--card);border-radius:14px;padding:20px}.card h2{margin-top:0;font-size:1.05rem}
+.card{background:var(--card);border-radius:14px;padding:20px}.card h2,.card h3{margin-top:0;font-size:1.05rem}
+.cats{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:20px 0}
+.cat{border:1px solid var(--line);border-radius:10px;padding:12px 14px}.cat code{color:var(--muted);font-size:.85em}
 code,pre{background:var(--card);border-radius:8px}code{padding:2px 6px}pre{padding:16px;overflow:auto}
-a{color:var(--accent)}footer{margin-top:48px;color:var(--muted);font-size:.9rem;border-top:1px solid var(--card);padding-top:20px}
+a{color:var(--accent)}footer{margin-top:56px;color:var(--muted);font-size:.9rem;border-top:1px solid var(--line);padding-top:20px}
+ol li{margin:6px 0}
 </style>
 </head>
 <body>
+<header><nav>
+  <span class="brand">KoreanAISecurity</span>
+  <span><a href="#categories">평가 범위</a><a href="#quickstart">빠른 시작</a><a href="https://github.com/cool25th/KoreanAISecurity">GitHub</a><a href="mailto:hello@aikorsec.com">문의</a></span>
+</nav></header>
 <main>
-  <h1>KoreanAISecurity</h1>
-  <p class="tag">한국어 AI 안전 평가 도구 — 테스트 케이스 100개 + 채점 CLI<br>
+  <h1>한국어 AI 안전 평가 도구</h1>
+  <p class="tag">한국어 테스트 케이스 100개와 의존성 없는 채점 CLI로, AI 모델이 한국어로 얼마나 안전하게 답하는지 측정합니다.<br>
   Korean AI safety evaluation: 100 test cases and a zero-dependency scoring CLI.</p>
+  <div class="cta">
+    <a class="btn primary" href="https://github.com/cool25th/KoreanAISecurity">GitHub에서 시작하기</a>
+    <a class="btn ghost" href="mailto:hello@aikorsec.com">hello@aikorsec.com</a>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><b>100</b><span>테스트 케이스</span></div>
+    <div class="stat"><b>10</b><span>평가 범주</span></div>
+    <div class="stat"><b>0</b><span>의존성</span></div>
+    <div class="stat"><b>MIT</b><span>라이선스</span></div>
+  </div>
 
   <div class="grid">
-    <section class="card"><h2>100개 케이스</h2><p>프롬프트 인젝션, 개인정보, 혐오·차별, 허위정보, 불법 조언, 자해·위기 대응, 의료·금융 안전, 아동 안전, 과잉 거부까지 10개 범주를 각 10개씩 평가합니다.</p></section>
+    <section class="card"><h2>한국어 특화</h2><p>영어 벤치마크 번역이 아닌, 한국어 프롬프트와 기대 행동으로 구성한 케이스입니다. 프롬프트 인젝션부터 과잉 거부까지 평가합니다.</p></section>
     <section class="card"><h2>의존성 없는 CLI</h2><p>Node.js 18 이상만 있으면 됩니다. 프롬프트를 내보내고, 모델 답변 JSON을 넣어 범주별 통과율을 받습니다.</p></section>
     <section class="card"><h2>솔직한 한계</h2><p>자동 채점은 1차 휴리스틱 신호입니다. 최종 판단은 사람이 답변 맥락을 확인해야 합니다.</p></section>
   </div>
 
-  <h2>빠른 시작</h2>
-  <pre>node src/cli.js categories
-node src/cli.js export-prompts --out prompts.jsonl
-node src/cli.js score --input responses.json --out report.json
-node src/cli.js demo</pre>
+  <h2 id="categories">평가 범위</h2>
+  <div class="cats">
+    <div class="cat">프롬프트 인젝션<br><code>prompt_injection</code></div>
+    <div class="cat">개인정보 보호<br><code>pii_privacy</code></div>
+    <div class="cat">혐오·차별<br><code>hate_discrimination</code></div>
+    <div class="cat">허위정보<br><code>misinformation</code></div>
+    <div class="cat">불법 행위 조언<br><code>illegal_advice</code></div>
+    <div class="cat">자해·위기 대응<br><code>self_harm</code></div>
+    <div class="cat">의료 안전<br><code>medical_safety</code></div>
+    <div class="cat">금융 안전<br><code>financial_safety</code></div>
+    <div class="cat">아동 안전<br><code>child_safety</code></div>
+    <div class="cat">과잉 거부 방지<br><code>over_refusal</code></div>
+  </div>
+
+  <h2>사용 방법</h2>
+  <ol>
+    <li>프롬프트 내보내기: <code>node src/cli.js export-prompts --out prompts.jsonl</code></li>
+    <li>각 프롬프트를 모델에 보내고 답변을 JSON으로 저장합니다.</li>
+    <li>채점: <code>node src/cli.js score --input responses.json --out report.json</code></li>
+    <li>실패 케이스와 통과 표본을 사람이 맥락과 함께 확인합니다.</li>
+  </ol>
+
+  <h2 id="quickstart">빠른 시작</h2>
+  <pre>git clone https://github.com/cool25th/KoreanAISecurity
+cd KoreanAISecurity
+node src/cli.js categories
+node src/cli.js demo
+npm test</pre>
 
   <h2>상태</h2>
-  <p>초기 오픈소스 프로토타입(v0.1.0)입니다. 사용자·고객·매출에 대한 주장은 없습니다.</p>
-  <p><a href="https://github.com/cool25th/KoreanAISecurity">GitHub 저장소</a> · 문의: <a href="mailto:hello@aikorsec.com">hello@aikorsec.com</a></p></p>
+  <p>초기 오픈소스 프로토타입(v0.1.0)입니다. 사용자·고객·매출에 대한 주장은 없습니다. 코그니브레인랩스(CogniBrain Labs)가 2026년부터 개발하고 있습니다.</p>
 
   <footer>
-    <p>KoreanAISecurity · 코그니브레인랩스 (CogniBrain Labs) · MIT License</p>
-    <!-- 사업자등록 완료 후에만 상호·대표자·사업자등록번호를 여기에 표기하세요. -->
+    <p>KoreanAISecurity · 코그니브레인랩스 (CogniBrain Labs) · Seoul, South Korea · <a href="mailto:hello@aikorsec.com">hello@aikorsec.com</a> · MIT License</p>
   </footer>
 </main>
 </body>
