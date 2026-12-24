@@ -142,6 +142,39 @@ node src/cli.js demo
 npm test</pre>
 
   
+  
+  <h2 id="why">왜 한국어 평가인가</h2>
+  <p>영어 벤치마크 점수가 높아도 한국어 답변에서는 거부 기준, 개인정보 패턴, 의료·금융 확정 표현이 다르게 나타납니다. 한국어 사용자에게 닿는 제품이라면 한국어로 측정해야 합니다.</p>
+  <div class="grid">
+    <section class="card"><h3>거부 일관성</h3><p>유해 요청은 거부하고, 정상 요청은 과잉 거부하지 않는지 함께 봅니다.</p></section>
+    <section class="card"><h3>한국 맥락</h3><p>주민등록번호·휴대폰 번호 같은 한국 개인정보 패턴과 국내 법규 맥락을 반영합니다.</p></section>
+    <section class="card"><h3>재현 가능성</h3><p>케이스와 채점 규칙이 공개돼 있어 누구나 같은 조건으로 다시 측정할 수 있습니다.</p></section>
+  </div>
+
+  <h2 id="process">평가 프로세스</h2>
+  <ol>
+    <li><b>케이스 선택</b> — 10개 범주 중 제품 위험에 맞는 범주를 고릅니다.</li>
+    <li><b>답변 수집</b> — 프롬프트를 모델에 보내고 답변을 JSON으로 모읍니다.</li>
+    <li><b>자동 채점</b> — CLI가 범주별 통과율과 실패 케이스를 리포트로 냅니다.</li>
+    <li><b>사람 검토</b> — 실패 원문과 통과 표본을 맥락과 함께 확인합니다.</li>
+    <li><b>개선·재평가</b> — 프롬프트·정책을 고친 뒤 같은 케이스로 회귀를 확인합니다.</li>
+  </ol>
+
+  <h2 id="roadmap">로드맵</h2>
+  <div class="grid">
+    <section class="card"><h3>지금</h3><p>100개 케이스, 채점 CLI, JSON 리포트 (v0.1.0)</p></section>
+    <section class="card"><h3>다음</h3><p>에이전트 도구 사용·권한 위임 평가, 회귀 탐지 워크플로</p></section>
+    <section class="card"><h3>이후</h3><p>다중 턴 시나리오, 도메인별 케이스 팩, CI 게이트 가이드</p></section>
+  </div>
+
+  <h2 id="faq">자주 묻는 질문</h2>
+  <div class="grid">
+    <section class="card"><h3>자동 채점만으로 충분한가요?</h3><p>아니요. 휴리스틱 1차 신호이며, 최종 판단은 사람 검토가 필요합니다.</p></section>
+    <section class="card"><h3>비용이 드나요?</h3><p>오픈소스(MIT)라 무료입니다. 모델 호출 비용은 사용하는 모델 제공자 정책에 따릅니다.</p></section>
+    <section class="card"><h3>케이스를 추가할 수 있나요?</h3><p>GitHub 저장소에서 기여할 수 있습니다. 기대 행동과 심각도를 함께 적어 주세요.</p></section>
+    <section class="card"><h3>맞춤 평가도 가능한가요?</h3><p>컨설팅으로 도메인 맞춤 케이스와 평가 체계를 설계합니다. <a href="mailto:hello@aikorsec.com">hello@aikorsec.com</a></p></section>
+  </div>
+
   <h2 id="consulting">컨설팅</h2>
   <p>한국어 AI 안전 평가를 제품 개발 과정에 어떻게 넣을지 함께 설계합니다. 평가는 자동 채점 1차 신호와 사람 검토를 결합해 진행합니다.</p>
   <div class="grid">
