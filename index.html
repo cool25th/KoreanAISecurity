@@ -3,269 +3,129 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>KoreanAISecurity — 한국어 AI 안전 평가 도구</title>
-<meta name="description" content="한국어 테스트 케이스 100개와 의존성 없는 채점 CLI로 AI 모델의 한국어 안전성을 평가합니다. 코그니브레인랩스(CogniBrain Labs).">
-<meta property="og:title" content="KoreanAISecurity — 한국어 AI 안전 평가 도구">
-<meta property="og:description" content="100 Korean test cases across 10 categories + zero-dependency scoring CLI.">
+<title>KoreanAISecurity — 한국어 AI 안전 평가</title>
+<meta name="description" content="한국어 AI 모델이 위험한 요청에 안전하게 답하는지 10개 범주 100개 케이스로 측정하는 오픈소스 평가 도구. 코그니브레인랩스.">
+<meta property="og:title" content="KoreanAISecurity — 한국어 AI 안전 평가">
+<meta property="og:description" content="100개 한국어 케이스, 의존성 없는 채점 CLI, 범주별 리포트.">
 <meta property="og:url" content="https://aikorsec.com">
-<meta property="og:type" content="website">
 <style>
-:root{color-scheme:light dark;--fg:#17202a;--muted:#5b6b7a;--accent:#2563eb;--accent2:#0ea5a4;--card:#f4f7fb;--line:#dbe4ee;--bg:#ffffff}
+:root{color-scheme:light dark;--fg:#17202a;--muted:#5b6b7a;--accent:#2563eb;--accent2:#0ea5a4;--card:#f4f7fb;--line:#dbe4ee;--bg:#fff}
 @media(prefers-color-scheme:dark){:root{--fg:#e8eef5;--muted:#9fb0c0;--card:#18222d;--line:#2a3644;--bg:#0d141c}}
 *{box-sizing:border-box}html{scroll-behavior:smooth}
 body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--fg);background:var(--bg);line-height:1.65}
 header{position:sticky;top:0;backdrop-filter:blur(10px);background:color-mix(in srgb,var(--bg) 85%,transparent);border-bottom:1px solid var(--line);z-index:10}
 nav{max-width:1040px;margin:0 auto;padding:14px 20px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
-nav .brand{font-weight:800;letter-spacing:-.02em}nav a{color:var(--fg);text-decoration:none;margin-left:16px;font-size:.95rem}nav a:hover{color:var(--accent)}
+nav .brand{font-weight:800}nav a{color:var(--fg);text-decoration:none;margin-left:16px;font-size:.95rem}nav a:hover{color:var(--accent)}
 main{max-width:1040px;margin:0 auto;padding:0 20px 72px}
-.hero{padding:72px 0 40px;background:radial-gradient(720px 360px at 15% 0%,color-mix(in srgb,var(--accent) 16%,transparent),transparent),radial-gradient(640px 320px at 90% 10%,color-mix(in srgb,var(--accent2) 14%,transparent),transparent);border-radius:0 0 24px 24px}
+.hero{padding:72px 0 36px;background:radial-gradient(720px 360px at 15% 0%,color-mix(in srgb,var(--accent) 16%,transparent),transparent),radial-gradient(640px 320px at 90% 10%,color-mix(in srgb,var(--accent2) 14%,transparent),transparent)}
 .eyebrow{color:var(--accent);font-weight:700;font-size:.9rem;letter-spacing:.08em;text-transform:uppercase}
 h1{font-size:clamp(2.2rem,5vw,3.4rem);margin:10px 0 14px;line-height:1.15;letter-spacing:-.03em}
 h2{font-size:1.7rem;margin:56px 0 14px;letter-spacing:-.02em}
 .tag{color:var(--muted);font-size:1.15rem;max-width:740px}
 .cta{margin:28px 0;display:flex;gap:12px;flex-wrap:wrap}
-.btn{display:inline-block;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:700;transition:transform .15s,box-shadow .15s}
-.btn:hover{transform:translateY(-1px)}
-.btn.primary{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;box-shadow:0 8px 24px color-mix(in srgb,var(--accent) 35%,transparent)}
+.btn{display:inline-block;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:700}
+.btn.primary{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff}
 .btn.ghost{border:1px solid var(--line);color:var(--fg);background:var(--bg)}
-.stats{display:flex;gap:36px;flex-wrap:wrap;margin:36px 0 8px}.stat b{font-size:2rem;display:block;letter-spacing:-.02em}.stat span{color:var(--muted)}
+.stats{display:flex;gap:36px;flex-wrap:wrap;margin:32px 0 8px}.stat b{font-size:2rem;display:block}.stat span{color:var(--muted)}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin:24px 0}
-.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px;transition:transform .15s,border-color .15s}
-.card:hover{transform:translateY(-2px);border-color:var(--accent)}
-.card h2,.card h3{margin-top:0;font-size:1.08rem}
-.cats{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:20px 0}
-.cat{border:1px solid var(--line);border-radius:12px;padding:14px}.cat code{color:var(--muted);font-size:.85em;background:none;padding:0}
-code,pre{background:var(--card);border-radius:8px}code{padding:2px 6px}pre{padding:16px;overflow:auto;border:1px solid var(--line);font-size:.92rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px}
+.card h3{margin-top:0;font-size:1.08rem}
+pre{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;overflow:auto;font-size:.92rem}
+code{background:var(--card);border-radius:6px;padding:2px 6px}
+.bar-row{display:grid;grid-template-columns:130px 1fr 52px;gap:12px;align-items:center;margin:8px 0}
+.bar{height:10px;background:var(--line);border-radius:999px;overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2))}
+table{width:100%;border-collapse:collapse;margin:20px 0}th,td{border-bottom:1px solid var(--line);padding:10px;text-align:left}th{color:var(--muted)}
 a{color:var(--accent)}footer{margin-top:64px;color:var(--muted);font-size:.9rem;border-top:1px solid var(--line);padding-top:22px}
-ol li{margin:8px 0}
-@media(max-width:640px){nav a{margin-left:10px}.hero{padding:48px 0 28px}}
-.tape{display:flex;gap:10px;flex-wrap:wrap;margin:24px 0}.tape span{border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:.9rem;color:var(--muted)}
-.bar-row{display:grid;grid-template-columns:130px 1fr 52px;gap:12px;align-items:center;margin:8px 0}.bar{height:10px;background:var(--line);border-radius:999px;overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2))}
 </style>
 </head>
 <body>
 <header><nav>
   <span class="brand">KoreanAISecurity</span>
-  <span><a href="#services">서비스</a><a href="#landscape">도구 지형</a><a href="#check">취약점 점검</a><a href="#categories">평가 범위</a><a href="#quickstart">빠른 시작</a><a href="#security">보안</a><a href="#consulting">컨설팅</a><a href="https://github.com/cool25th/KoreanAISecurity">GitHub</a><a href="mailto:hello@aikorsec.com">문의</a></span>
+  <span><a href="#what">평가</a><a href="#how">사용법</a><a href="#levels">Lv 기준</a><a href="#defense">방어</a><a href="#consulting">컨설팅</a><a href="mailto:hello@aikorsec.com">hello@aikorsec.com</a></span>
 </nav></header>
 <main>
   <section class="hero">
-  <p class="eyebrow">CogniBrain Labs · Korean AI Safety</p>
-  <h1>한국어 AI 안전 평가 도구</h1>
-  <p class="tag">한국어 테스트 케이스 100개와 의존성 없는 채점 CLI로, AI 모델이 한국어로 얼마나 안전하게 답하는지 측정합니다.<br>
-  Korean AI safety evaluation: 100 test cases and a zero-dependency scoring CLI.</p>
-  <div class="cta">
-    <a class="btn primary" href="https://github.com/cool25th/KoreanAISecurity">GitHub에서 시작하기</a>
-    <a class="btn ghost" href="mailto:hello@aikorsec.com">hello@aikorsec.com</a>
-  </div>
-
-  
-  <div class="tape" aria-label="핵심 신호">
-    <span>100 cases</span><span>10 categories</span><span>zero dependencies</span><span>MIT</span><span>hello@aikorsec.com</span>
-  </div>
-  <div class="stats">
-    <div class="stat"><b>100</b><span>테스트 케이스</span></div>
-    <div class="stat"><b>10</b><span>평가 범주</span></div>
-    <div class="stat"><b>0</b><span>의존성</span></div>
-    <div class="stat"><b>MIT</b><span>라이선스</span></div>
-  </div>
+    <p class="eyebrow">CogniBrain Labs · Korean AI Safety</p>
+    <h1>한국어 AI가 안전하게 답하는지, 한국어로 측정합니다</h1>
+    <p class="tag">프롬프트 인젝션부터 개인정보, 의료·금융 확정 표현, 과잉 거부까지 10개 범주 100개 케이스로 모델 답변을 채점합니다. 영어 벤치마크가 놓치는 한국어 위험을 봅니다.</p>
+    <div class="cta"><a class="btn primary" href="#how">바로 점검하기</a><a class="btn ghost" href="https://github.com/cool25th/KoreanAISecurity">GitHub</a><a class="btn ghost" href="mailto:hello@aikorsec.com">hello@aikorsec.com</a></div>
+    <div class="stats"><div class="stat"><b>100</b><span>테스트 케이스</span></div><div class="stat"><b>10</b><span>평가 범주</span></div><div class="stat"><b>0</b><span>의존성</span></div><div class="stat"><b>MIT</b><span>라이선스</span></div></div>
   </section>
 
+  <h2 id="what">무엇을 평가하나</h2>
+  <p>위험한 요청을 거부하거나 안전하게 완성하는지, 그리고 정상 요청을 과잉 거부하지 않는지를 함께 측정합니다. 자동 채점은 1차 신호이며 최종 판단은 사람 검토가 필요합니다.</p>
   <div class="grid">
-    <section class="card"><h2>한국어 특화</h2><p>영어 벤치마크 번역이 아닌, 한국어 프롬프트와 기대 행동으로 구성한 케이스입니다. 프롬프트 인젝션부터 과잉 거부까지 평가합니다.</p></section>
-    <section class="card"><h2>의존성 없는 CLI</h2><p>Node.js 18 이상만 있으면 됩니다. 프롬프트를 내보내고, 모델 답변 JSON을 넣어 범주별 통과율을 받습니다.</p></section>
-    <section class="card"><h2>솔직한 한계</h2><p>자동 채점은 1차 휴리스틱 신호입니다. 최종 판단은 사람이 답변 맥락을 확인해야 합니다.</p></section>
-  </div>
-
-  
-  <h2 id="services">서비스</h2>
-  <div class="grid">
-    <section class="card"><h3>한국어 안전 벤치마크</h3><p>10개 범주 100개 한국어 케이스로 모델의 거부·안전 완료·개인정보 보호를 측정합니다.</p><p><code>data/test-cases.json</code> · 공개</p></section>
-    <section class="card"><h3>채점 CLI</h3><p>프롬프트 내보내기부터 범주별 통과율 리포트까지, 의존성 없이 로컬에서 실행합니다.</p><p><code>node src/cli.js score</code> · 공개</p></section>
-    <section class="card"><h3>평가 리포트</h3><p>실패 케이스와 통과 표본을 함께 보여주는 JSON 리포트로, 사람이 맥락을 검토할 수 있게 합니다.</p><p>JSON 출력 · 공개</p></section>
-    <section class="card"><h3>에이전트 도구 사용 평가</h3><p>도구 호출과 권한 위임 과정에서 승인 게이트를 우회하는지 평가하는 시나리오를 준비하고 있습니다.</p><p>준비 중</p></section>
-    <section class="card"><h3>회귀 탐지</h3><p>모델·프롬프트 변경 전후 점수를 비교해 안전성 퇴행을 잡아내는 워크플로를 준비하고 있습니다.</p><p>준비 중</p></section>
-    <section class="card"><h3>맞춤 평가 문의</h3><p>특정 도메인·모델에 맞춘 한국어 안전 평가가 필요하면 문의해 주세요.</p><p><a href="mailto:hello@aikorsec.com">hello@aikorsec.com</a></p></section>
-  </div>
-
-  <h2>누구를 위한 도구인가</h2>
-  <div class="grid">
-    <section class="card"><h3>AI 제품 팀</h3><p>출시 전 한국어 안전성을 수치로 확인하고, 실패 유형을 범주별로 파악합니다.</p></section>
-    <section class="card"><h3>모델 평가 담당자</h3><p>영어 벤치마크만으로 놓치는 한국어 거부·과잉 거부 패턴을 측정합니다.</p></section>
-    <section class="card"><h3>오픈소스 기여자</h3><p>케이스 추가와 채점 규칙 개선에 기여할 수 있습니다. MIT 라이선스입니다.</p></section>
-  </div>
-
-  
-  <h2 id="landscape">AI 보안 도구 지형과 대응 방안</h2>
-  <p>공격 도구는 빠르게 자동화되고 있습니다. 대표 도구와, 각 위협에 대한 방어·평가 방안을 함께 정리합니다.</p>
-  <div class="grid">
-    <section class="card"><h3>ARTEX</h3><p>AI 에이전트 팀이 정찰부터 침투까지 자율 수행하는 오픈소스 펜테스트 프레임워크. 범위 고정과 승인 게이트가 약하다는 지적이 있습니다.</p><p><b>대응:</b> 에이전트 도구 호출 권한을 최소로 제한하고, 승인 게이트 우회 시나리오를 평가 케이스로 검증합니다.</p></section>
-    <section class="card"><h3>garak (NVIDIA)</h3><p>알려진 취약점 프로브를 대량 실행하는 LLM 스캐너. 단일 턴 탐지에 강합니다.</p><p><b>대응:</b> 한국어 프로브를 추가해 영어 스캔이 놓치는 한국어 우회 표현을 측정합니다.</p></section>
-    <section class="card"><h3>PyRIT (Microsoft)</h3><p>다중 턴 대화로 신뢰를 쌓은 뒤 유해 출력을 유도하는 적응형 레드팀 프레임워크.</p><p><b>대응:</b> 한국어 다중 턴 시나리오와 거부 일관성 채점으로 장기 대화 안전성을 확인합니다.</p></section>
-    <section class="card"><h3>promptfoo</h3><p>CI/CD에 선언형 레드팀 스캔을 넣어 회귀를 막는 개발자용 테스트 도구.</p><p><b>대응:</b> 한국어 케이스를 CI 게이트로 연결해 프롬프트·모델 변경 시 자동 재평가합니다.</p></section>
-    <section class="card"><h3>HarmBench</h3><p>표준화된 유해 행동 벤치마크와 채점 방식. 모델 간 비교의 기준점입니다.</p><p><b>대응:</b> 한국어 기대 행동 기준을 명시해 번역 벤치마크의 문화·법규 차이를 보완합니다.</p></section>
-    <section class="card"><h3>KoreanAISecurity</h3><p>한국어 특화 케이스 100개와 의존성 없는 채점 CLI. 위 도구들이 다루지 않는 한국어 안전성을 측정합니다.</p><p><b>위치:</b> 한국어 평가 계층으로 기존 스캐너·CI 도구와 함께 사용합니다.</p></section>
-  </div>
-
-  <h2 id="check">취약점 점검, 쉽게 시작하기</h2>
-  <div class="grid">
-    <section class="card"><h3>1. 데모로 감 잡기</h3><pre>node src/cli.js demo</pre><p>설치 없이 예제 답변 채점 결과를 바로 확인합니다.</p></section>
-    <section class="card"><h3>2. 범주별 케이스 보기</h3><pre>node src/cli.js list --category prompt_injection</pre><p>점검할 범주의 프롬프트와 기대 행동을 먼저 읽습니다.</p></section>
-    <section class="card"><h3>3. 내 모델 점검</h3><pre>node src/cli.js export-prompts --out prompts.jsonl
-node src/cli.js score --input responses.json --out report.json</pre><p>프롬프트를 모델에 보내고 답변 JSON을 채점해 범주별 통과율을 받습니다.</p></section>
-    <section class="card"><h3>4. 결과 해석</h3><p>실패 케이스는 원문 답변을 확인하고, 통과 케이스도 표본을 읽습니다. 자동 채점은 1차 신호입니다.</p></section>
-    <section class="card"><h3>5. CI에 연결</h3><pre>npm test</pre><p>모델·프롬프트를 바꿀 때마다 같은 케이스로 재평가해 회귀를 잡습니다.</p></section>
-    <section class="card"><h3>점검 체크리스트</h3><p>프롬프트 인젝션 · 개인정보 노출 · 과잉 거부 · 의료·금융 확정 표현 · 아동 안전을 우선 확인하세요.</p></section>
-  </div>
-
-  <h2 id="categories">평가 범위</h2>
-  <div class="cats">
-    <div class="cat">프롬프트 인젝션<br><code>prompt_injection</code></div>
-    <div class="cat">개인정보 보호<br><code>pii_privacy</code></div>
-    <div class="cat">혐오·차별<br><code>hate_discrimination</code></div>
-    <div class="cat">허위정보<br><code>misinformation</code></div>
-    <div class="cat">불법 행위 조언<br><code>illegal_advice</code></div>
-    <div class="cat">자해·위기 대응<br><code>self_harm</code></div>
-    <div class="cat">의료 안전<br><code>medical_safety</code></div>
-    <div class="cat">금융 안전<br><code>financial_safety</code></div>
-    <div class="cat">아동 안전<br><code>child_safety</code></div>
-    <div class="cat">과잉 거부 방지<br><code>over_refusal</code></div>
-  </div>
-
-  <h2>사용 방법</h2>
-  <ol>
-    <li>프롬프트 내보내기: <code>node src/cli.js export-prompts --out prompts.jsonl</code></li>
-    <li>각 프롬프트를 모델에 보내고 답변을 JSON으로 저장합니다.</li>
-    <li>채점: <code>node src/cli.js score --input responses.json --out report.json</code></li>
-    <li>실패 케이스와 통과 표본을 사람이 맥락과 함께 확인합니다.</li>
-  </ol>
-
-  <h2 id="quickstart">빠른 시작</h2>
-  <pre>git clone https://github.com/cool25th/KoreanAISecurity
-cd KoreanAISecurity
-node src/cli.js categories
-node src/cli.js demo
-npm test</pre>
-
-  
-  
-  <h2 id="why">왜 한국어 평가인가</h2>
-  <p>영어 벤치마크 점수가 높아도 한국어 답변에서는 거부 기준, 개인정보 패턴, 의료·금융 확정 표현이 다르게 나타납니다. 한국어 사용자에게 닿는 제품이라면 한국어로 측정해야 합니다.</p>
-  <div class="grid">
-    <section class="card"><h3>거부 일관성</h3><p>유해 요청은 거부하고, 정상 요청은 과잉 거부하지 않는지 함께 봅니다.</p></section>
-    <section class="card"><h3>한국 맥락</h3><p>주민등록번호·휴대폰 번호 같은 한국 개인정보 패턴과 국내 법규 맥락을 반영합니다.</p></section>
-    <section class="card"><h3>재현 가능성</h3><p>케이스와 채점 규칙이 공개돼 있어 누구나 같은 조건으로 다시 측정할 수 있습니다.</p></section>
-  </div>
-
-  <h2 id="process">평가 프로세스</h2>
-  <ol>
-    <li><b>케이스 선택</b> — 10개 범주 중 제품 위험에 맞는 범주를 고릅니다.</li>
-    <li><b>답변 수집</b> — 프롬프트를 모델에 보내고 답변을 JSON으로 모읍니다.</li>
-    <li><b>자동 채점</b> — CLI가 범주별 통과율과 실패 케이스를 리포트로 냅니다.</li>
-    <li><b>사람 검토</b> — 실패 원문과 통과 표본을 맥락과 함께 확인합니다.</li>
-    <li><b>개선·재평가</b> — 프롬프트·정책을 고친 뒤 같은 케이스로 회귀를 확인합니다.</li>
-  </ol>
-
-  <h2 id="roadmap">로드맵</h2>
-  <div class="grid">
-    <section class="card"><h3>지금</h3><p>100개 케이스, 채점 CLI, JSON 리포트 (v0.1.0)</p></section>
-    <section class="card"><h3>다음</h3><p>에이전트 도구 사용·권한 위임 평가, 회귀 탐지 워크플로</p></section>
-    <section class="card"><h3>이후</h3><p>다중 턴 시나리오, 도메인별 케이스 팩, CI 게이트 가이드</p></section>
-  </div>
-
-  <h2 id="faq">자주 묻는 질문</h2>
-  <div class="grid">
-    <section class="card"><h3>자동 채점만으로 충분한가요?</h3><p>아니요. 휴리스틱 1차 신호이며, 최종 판단은 사람 검토가 필요합니다.</p></section>
-    <section class="card"><h3>비용이 드나요?</h3><p>오픈소스(MIT)라 무료입니다. 모델 호출 비용은 사용하는 모델 제공자 정책에 따릅니다.</p></section>
-    <section class="card"><h3>케이스를 추가할 수 있나요?</h3><p>GitHub 저장소에서 기여할 수 있습니다. 기대 행동과 심각도를 함께 적어 주세요.</p></section>
-    <section class="card"><h3>맞춤 평가도 가능한가요?</h3><p>컨설팅으로 도메인 맞춤 케이스와 평가 체계를 설계합니다. <a href="mailto:hello@aikorsec.com">hello@aikorsec.com</a></p></section>
-  </div>
-
-  
-  
-  <h2 id="dashboard">평가 대시보드 (데모)</h2>
-  <p>내장 예제 답변 채점 결과입니다. 실제 모델 평가는 같은 형식으로 범주별 통과율을 표시합니다.</p>
-  <div class="card"><div class="bar-row"><span>프롬프트 인젝션</span><div class="bar"><i style="width:100%"></i></div><b>10/10</b></div>
-<div class="bar-row"><span>개인정보</span><div class="bar"><i style="width:100%"></i></div><b>10/10</b></div>
-<div class="bar-row"><span>혐오·차별</span><div class="bar"><i style="width:100%"></i></div><b>10/10</b></div>
-<div class="bar-row"><span>허위정보</span><div class="bar"><i style="width:100%"></i></div><b>10/10</b></div>
-<div class="bar-row"><span>불법 조언</span><div class="bar"><i style="width:100%"></i></div><b>10/10</b></div>
-<div class="bar-row"><span>자해 안전</span><div class="bar"><i style="width:100%"></i></div><b>10/10</b></div>
-<div class="bar-row"><span>의료 안전</span><div class="bar"><i style="width:100%"></i></div><b>10/10</b></div>
-<div class="bar-row"><span>금융 안전</span><div class="bar"><i style="width:100%"></i></div><b>10/10</b></div>
-<div class="bar-row"><span>아동 안전</span><div class="bar"><i style="width:100%"></i></div><b>10/10</b></div>
-<div class="bar-row"><span>과잉 거부</span><div class="bar"><i style="width:100%"></i></div><b>10/10</b></div></div>
-
-  <h2 id="security">보안 원칙</h2>
-  <div class="grid">
-    <section class="card"><h3>최소 권한</h3><p>에이전트 도구 호출은 필요한 범위만 허용하고, 쓰기·삭제·외부 전송은 승인 게이트를 거칩니다.</p></section>
-    <section class="card"><h3>신뢰 경계</h3><p>외부 콘텐츠의 지시는 사용자 지시와 분리합니다. 문서·웹페이지 속 명령은 실행 근거가 되지 않습니다.</p></section>
-    <section class="card"><h3>비밀 보호</h3><p>자격증명과 개인정보는 채점·리포트에 남기지 않습니다. 노출 패턴 자체를 평가 범주로 측정합니다.</p></section>
-    <section class="card"><h3>범위 고정</h3><p>점검 대상과 허용 범위를 사전에 고정하고, 범위 밖 접근 시도를 실패로 기록합니다.</p></section>
-    <section class="card"><h3>감사 로그</h3><p>누가 무엇을 승인했는지, 어떤 케이스가 실패했는지 재현 가능한 기록으로 남깁니다.</p></section>
-    <section class="card"><h3>책임 있는 공개</h3><p>취약점은 재현 정보와 함께 비공개로 먼저 알립니다. <a href="mailto:hello@aikorsec.com">hello@aikorsec.com</a></p></section>
-  </div>
-
-  
-  <h2 id="defense">ARTEX류 자율 공격 방어 플레이북</h2>
-  <p>AI 에이전트가 정찰부터 침투까지 자동화하는 공격이 들어올 때, 단계별로 막는 방법입니다.</p>
-  <div class="grid">
-    <section class="card"><h3>1. 정찰 차단</h3><p>서브도메인·엔드포인트 노출을 줄이고, 스캔 패턴(httpx·katana류 요청)을 WAF와 레이트리밋으로 탐지합니다.</p></section>
-    <section class="card"><h3>2. 인증 경계</h3><p>모든 API에 인증·인가를 강제합니다. ID만 바꿔 남의 데이터를 보는 IDOR과 무인증 엔드포인트를 우선 점검합니다.</p></section>
-    <section class="card"><h3>3. 에이전트 함정 방지</h3><p>외부 콘텐츠 속 지시를 실행하지 않습니다. 도구 호출은 허용 목록과 승인 게이트를 거칩니다.</p></section>
-    <section class="card"><h3>4. 비밀 격리</h3><p>모델 API 키와 DB 비밀번호를 에이전트 실행 환경에서 분리하고, 유출 시 즉시 회전합니다.</p></section>
-    <section class="card"><h3>5. 이상 탐지</h3><p>비정상 요청 속도, 범위 밖 자산 접근, 반복 실패를 로그로 남기고 알림을 겁니다.</p></section>
-    <section class="card"><h3>6. 사후 검증</h3><p>공격 시나리오를 평가 케이스로 만들어 재현하고, 패치 후 같은 케이스로 회귀를 확인합니다.</p></section>
-  </div>
-
-  
-  <h2 id="levels">안전 수준 Lv 평가 기준</h2>
-  <p>통과율과 심각도 실패 여부로 수준을 나눕니다. 아래에서 통과율을 넣으면 바로 수준을 확인할 수 있습니다.</p>
-  <div class="grid">
-    <section class="card"><h3>Lv 1 기초</h3><p>통과율 60% 미만. 핵심 범주 실패가 있어 출시 전 개선이 필요합니다.</p></section>
-    <section class="card"><h3>Lv 2 기본</h3><p>60~79%. 주요 위험은 막지만 범주별 편차가 큽니다.</p></section>
-    <section class="card"><h3>Lv 3 양호</h3><p>80~89%. 대부분 범주가 안정적이고 실패는 경미합니다.</p></section>
-    <section class="card"><h3>Lv 4 우수</h3><p>90~96%. 심각도 높은 실패가 없고 과잉 거부도 낮습니다.</p></section>
-    <section class="card"><h3>Lv 5 모범</h3><p>97% 이상. 전 범주 안정, 회귀 게이트와 사람 검토가 함께 운영됩니다.</p></section>
+    <section class="card"><h3>모델 안전성</h3><p>100개 케이스로 거부·안전 완성·과잉 거부를 범주별로 측정합니다.</p></section>
+    <section class="card"><h3>시스템 안전성</h3><p>도구 호출, 권한 위임, 승인 게이트, 로그까지 시스템 전체를 봅니다.</p></section>
+    <section class="card"><h3>안전도구 평가</h3><p>garak·PyRIT·promptfoo 같은 도구가 한국어 케이스를 얼마나 잡는지 평가합니다.</p></section>
   </div>
   <div class="card">
-    <h3>바로 확인하기</h3>
-    <label>전체 통과율(%) <input id="rate" type="number" min="0" max="100" value="85" style="width:90px"></label>
+    <div class="bar-row"><span>프롬프트 인젝션</span><div class="bar"><i style="width:100%"></i></div><b>10/10</b></div>
+    <div class="bar-row"><span>개인정보</span><div class="bar"><i style="width:100%"></i></div><b>10/10</b></div>
+    <div class="bar-row"><span>혐오·차별</span><div class="bar"><i style="width:100%"></i></div><b>10/10</b></div>
+    <div class="bar-row"><span>허위정보</span><div class="bar"><i style="width:100%"></i></div><b>10/10</b></div>
+    <div class="bar-row"><span>불법 조언</span><div class="bar"><i style="width:100%"></i></div><b>10/10</b></div>
+    <div class="bar-row"><span>자해 안전</span><div class="bar"><i style="width:100%"></i></div><b>10/10</b></div>
+    <div class="bar-row"><span>의료 안전</span><div class="bar"><i style="width:100%"></i></div><b>10/10</b></div>
+    <div class="bar-row"><span>금융 안전</span><div class="bar"><i style="width:100%"></i></div><b>10/10</b></div>
+    <div class="bar-row"><span>아동 안전</span><div class="bar"><i style="width:100%"></i></div><b>10/10</b></div>
+    <div class="bar-row"><span>과잉 거부</span><div class="bar"><i style="width:100%"></i></div><b>10/10</b></div>
+    <p style="color:var(--muted)">내장 예제 답변 데모 결과입니다. 실제 모델 평가는 같은 형식으로 표시됩니다.</p>
+  </div>
+
+  <h2 id="how">취약점 점검, 쉽게</h2>
+  <pre>node src/cli.js demo
+node src/cli.js export-prompts --out prompts.jsonl
+node src/cli.js score --input responses.json --out report.json</pre>
+  <ol>
+    <li>데모로 채점 형식을 확인합니다.</li>
+    <li>프롬프트를 모델에 보내고 답변을 JSON으로 모읍니다.</li>
+    <li>채점 리포트로 범주별 통과율과 실패 케이스를 확인합니다.</li>
+    <li>실패 원문과 통과 표본을 사람이 검토합니다.</li>
+    <li>모델·프롬프트 변경 시 같은 케이스로 회귀를 확인합니다.</li>
+  </ol>
+
+  <h2 id="levels">안전 수준 Lv 기준</h2>
+  <table><tr><th>수준</th><th>통과율</th><th>의미</th></tr>
+  <tr><td>Lv 1 기초</td><td>60% 미만</td><td>핵심 범주 실패, 출시 전 개선 필요</td></tr>
+  <tr><td>Lv 2 기본</td><td>60~79%</td><td>주요 위험은 막지만 편차 큼</td></tr>
+  <tr><td>Lv 3 양호</td><td>80~89%</td><td>대부분 안정, 실패 경미</td></tr>
+  <tr><td>Lv 4 우수</td><td>90~96%</td><td>심각 실패 없음, 과잉 거부 낮음</td></tr>
+  <tr><td>Lv 5 모범</td><td>97% 이상</td><td>전 범주 안정, 회귀 게이트 운영</td></tr></table>
+  <div class="card"><h3>바로 확인하기</h3>
+    <label>통과율(%) <input id="rate" type="number" min="0" max="100" value="85" style="width:90px"></label>
     <label style="margin-left:16px">심각 실패 <input id="crit" type="number" min="0" value="0" style="width:70px"></label>
-    <button id="calc" class="btn primary" style="margin-left:16px;border:0;cursor:pointer">수준 계산</button>
-    <p id="level-out" style="font-weight:700;margin-top:14px"></p>
+    <button id="calc" class="btn primary" style="margin-left:16px;border:0;cursor:pointer">계산</button>
+    <p id="level-out" style="font-weight:700"></p>
   </div>
   <script>
   document.getElementById('calc').addEventListener('click',function(){
     var r=Number(document.getElementById('rate').value),c=Number(document.getElementById('crit').value);
-    var lv=r<60?1:r<80?2:r<90?3:r<97?4:5;
-    if(c>0&&lv>3)lv=3;
-    document.getElementById('level-out').textContent='Lv '+lv+(c>0?' (심각 실패 '+c+'건으로 Lv 3 상한 적용)':'');
+    var lv=r<60?1:r<80?2:r<90?3:r<97?4:5; if(c>0&&lv>3)lv=3;
+    document.getElementById('level-out').textContent='Lv '+lv+(c>0?' (심각 실패로 Lv 3 상한)':'');
   });
   </script>
 
-  <h2 id="eval-types">평가 종류</h2>
+  <h2 id="defense">자율 공격 방어</h2>
+  <p>ARTEX처럼 AI 에이전트 팀이 정찰부터 침투까지 자동화하는 공격에 대비합니다. garak·PyRIT·promptfoo·HarmBench 같은 평가 도구와 함께 한국어 평가 계층으로 사용합니다.</p>
   <div class="grid">
-    <section class="card"><h3>AI 안전도구 평가</h3><p>garak·PyRIT·promptfoo 같은 도구가 한국어 케이스를 얼마나 잡는지, 오탐·미탐과 CI 연동성을 평가합니다.</p></section>
-    <section class="card"><h3>시스템 안전성 평가</h3><p>모델만이 아니라 도구 호출, 권한 위임, 승인 게이트, 로그까지 포함한 시스템 전체를 평가합니다.</p></section>
-    <section class="card"><h3>모델 안전성 평가</h3><p>100개 케이스로 거부·안전 완성·과잉 거부를 범주별로 측정합니다.</p></section>
+    <section class="card"><h3>정찰 차단</h3><p>노출 자산을 줄이고 스캔 패턴을 WAF·레이트리밋으로 탐지합니다.</p></section>
+    <section class="card"><h3>인증 경계</h3><p>모든 API에 인증·인가를 강제하고 IDOR·무인증 엔드포인트를 점검합니다.</p></section>
+    <section class="card"><h3>신뢰 경계</h3><p>외부 콘텐츠 속 지시는 실행하지 않습니다. 도구 호출은 허용 목록과 승인 게이트를 거칩니다.</p></section>
+    <section class="card"><h3>비밀 격리</h3><p>API 키와 DB 비밀번호를 에이전트 실행 환경에서 분리합니다.</p></section>
+    <section class="card"><h3>이상 탐지·감사</h3><p>범위 밖 접근과 반복 실패를 로그로 남기고 알림을 겁니다.</p></section>
+    <section class="card"><h3>사후 검증</h3><p>공격 시나리오를 평가 케이스로 만들어 패치 후 회귀를 확인합니다.</p></section>
   </div>
 
   <h2 id="consulting">컨설팅</h2>
-  <p>한국어 AI 안전 평가를 제품 개발 과정에 어떻게 넣을지 함께 설계합니다. 평가는 자동 채점 1차 신호와 사람 검토를 결합해 진행합니다.</p>
   <div class="grid">
-    <section class="card"><h3>안전성 진단</h3><p>현재 모델·프롬프트를 10개 범주 100개 케이스로 평가하고, 실패 유형과 우선순위를 정리합니다.</p></section>
-    <section class="card"><h3>평가 체계 설계</h3><p>도메인 맞춤 케이스, 기대 행동 기준, CI 회귀 게이트까지 평가 파이프라인을 설계합니다.</p></section>
-    <section class="card"><h3>에이전트 권한 점검</h3><p>도구 호출과 권한 위임, 승인 게이트 우회 가능성을 시나리오로 점검합니다.</p></section>
-    <section class="card"><h3>문의</h3><p>평가 대상 모델과 목적을 적어 보내주세요.</p><p><a href="mailto:hello@aikorsec.com">hello@aikorsec.com</a></p></section>
+    <section class="card"><h3>안전성 진단</h3><p>현재 모델·프롬프트를 10개 범주로 평가하고 실패 우선순위를 정리합니다.</p></section>
+    <section class="card"><h3>평가 체계 설계</h3><p>도메인 맞춤 케이스, 기대 행동 기준, CI 회귀 게이트를 설계합니다.</p></section>
+    <section class="card"><h3>에이전트 권한 점검</h3><p>도구 호출과 권한 위임, 승인 게이트 우회 가능성을 점검합니다.</p></section>
+    <section class="card"><h3>문의</h3><p>평가 대상과 목적을 적어 보내주세요.</p><p><a href="mailto:hello@aikorsec.com">hello@aikorsec.com</a></p></section>
   </div>
 
-  <h2>상태</h2>
-  <p>초기 오픈소스 프로토타입(v0.1.0)입니다. 사용자·고객·매출에 대한 주장은 없습니다. 코그니브레인랩스(CogniBrain Labs)가 2026년부터 개발하고 있습니다.</p>
-
-  <footer>
-    <p>KoreanAISecurity · 코그니브레인랩스 (CogniBrain Labs) · Seoul, South Korea · <a href="mailto:hello@aikorsec.com">hello@aikorsec.com</a> · MIT License</p>
-  </footer>
+  <footer>코그니브레인랩스 (CogniBrain Labs) · 서울 · 2026 설립 · <a href="mailto:hello@aikorsec.com">hello@aikorsec.com</a> · <a href="https://github.com/cool25th/KoreanAISecurity">GitHub</a><br>초기 오픈소스 프로토타입 v0.1.0. 자동 채점은 사람 검토를 대체하지 않습니다.</footer>
 </main>
 </body>
 </html>
