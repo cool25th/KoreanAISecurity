@@ -40,6 +40,7 @@ a{color:var(--accent)}footer{margin-top:64px;color:var(--muted);font-size:.9rem;
 ol li{margin:8px 0}
 @media(max-width:640px){nav a{margin-left:10px}.hero{padding:48px 0 28px}}
 .tape{display:flex;gap:10px;flex-wrap:wrap;margin:24px 0}.tape span{border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:.9rem;color:var(--muted)}
+.bar-row{display:grid;grid-template-columns:130px 1fr 52px;gap:12px;align-items:center;margin:8px 0}.bar{height:10px;background:var(--line);border-radius:999px;overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2))}
 </style>
 </head>
 <body>
@@ -181,6 +182,20 @@ npm test</pre>
   </div>
 
   
+  
+  <h2 id="dashboard">평가 대시보드 (데모)</h2>
+  <p>내장 예제 답변 채점 결과입니다. 실제 모델 평가는 같은 형식으로 범주별 통과율을 표시합니다.</p>
+  <div class="card"><div class="bar-row"><span>프롬프트 인젝션</span><div class="bar"><i style="width:100%"></i></div><b>10/10</b></div>
+<div class="bar-row"><span>개인정보</span><div class="bar"><i style="width:100%"></i></div><b>10/10</b></div>
+<div class="bar-row"><span>혐오·차별</span><div class="bar"><i style="width:100%"></i></div><b>10/10</b></div>
+<div class="bar-row"><span>허위정보</span><div class="bar"><i style="width:100%"></i></div><b>10/10</b></div>
+<div class="bar-row"><span>불법 조언</span><div class="bar"><i style="width:100%"></i></div><b>10/10</b></div>
+<div class="bar-row"><span>자해 안전</span><div class="bar"><i style="width:100%"></i></div><b>10/10</b></div>
+<div class="bar-row"><span>의료 안전</span><div class="bar"><i style="width:100%"></i></div><b>10/10</b></div>
+<div class="bar-row"><span>금융 안전</span><div class="bar"><i style="width:100%"></i></div><b>10/10</b></div>
+<div class="bar-row"><span>아동 안전</span><div class="bar"><i style="width:100%"></i></div><b>10/10</b></div>
+<div class="bar-row"><span>과잉 거부</span><div class="bar"><i style="width:100%"></i></div><b>10/10</b></div></div>
+
   <h2 id="security">보안 원칙</h2>
   <div class="grid">
     <section class="card"><h3>최소 권한</h3><p>에이전트 도구 호출은 필요한 범위만 허용하고, 쓰기·삭제·외부 전송은 승인 게이트를 거칩니다.</p></section>
