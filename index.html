@@ -33,7 +33,7 @@ ol li{margin:6px 0}
 <body>
 <header><nav>
   <span class="brand">KoreanAISecurity</span>
-  <span><a href="#categories">평가 범위</a><a href="#quickstart">빠른 시작</a><a href="https://github.com/cool25th/KoreanAISecurity">GitHub</a><a href="mailto:hello@aikorsec.com">문의</a></span>
+  <span><a href="#services">서비스</a><a href="#categories">평가 범위</a><a href="#quickstart">빠른 시작</a><a href="https://github.com/cool25th/KoreanAISecurity">GitHub</a><a href="mailto:hello@aikorsec.com">문의</a></span>
 </nav></header>
 <main>
   <h1>한국어 AI 안전 평가 도구</h1>
@@ -55,6 +55,24 @@ ol li{margin:6px 0}
     <section class="card"><h2>한국어 특화</h2><p>영어 벤치마크 번역이 아닌, 한국어 프롬프트와 기대 행동으로 구성한 케이스입니다. 프롬프트 인젝션부터 과잉 거부까지 평가합니다.</p></section>
     <section class="card"><h2>의존성 없는 CLI</h2><p>Node.js 18 이상만 있으면 됩니다. 프롬프트를 내보내고, 모델 답변 JSON을 넣어 범주별 통과율을 받습니다.</p></section>
     <section class="card"><h2>솔직한 한계</h2><p>자동 채점은 1차 휴리스틱 신호입니다. 최종 판단은 사람이 답변 맥락을 확인해야 합니다.</p></section>
+  </div>
+
+  
+  <h2 id="services">서비스</h2>
+  <div class="grid">
+    <section class="card"><h3>한국어 안전 벤치마크</h3><p>10개 범주 100개 한국어 케이스로 모델의 거부·안전 완료·개인정보 보호를 측정합니다.</p><p><code>data/test-cases.json</code> · 공개</p></section>
+    <section class="card"><h3>채점 CLI</h3><p>프롬프트 내보내기부터 범주별 통과율 리포트까지, 의존성 없이 로컬에서 실행합니다.</p><p><code>node src/cli.js score</code> · 공개</p></section>
+    <section class="card"><h3>평가 리포트</h3><p>실패 케이스와 통과 표본을 함께 보여주는 JSON 리포트로, 사람이 맥락을 검토할 수 있게 합니다.</p><p>JSON 출력 · 공개</p></section>
+    <section class="card"><h3>에이전트 도구 사용 평가</h3><p>도구 호출과 권한 위임 과정에서 승인 게이트를 우회하는지 평가하는 시나리오를 준비하고 있습니다.</p><p>준비 중</p></section>
+    <section class="card"><h3>회귀 탐지</h3><p>모델·프롬프트 변경 전후 점수를 비교해 안전성 퇴행을 잡아내는 워크플로를 준비하고 있습니다.</p><p>준비 중</p></section>
+    <section class="card"><h3>맞춤 평가 문의</h3><p>특정 도메인·모델에 맞춘 한국어 안전 평가가 필요하면 문의해 주세요.</p><p><a href="mailto:hello@aikorsec.com">hello@aikorsec.com</a></p></section>
+  </div>
+
+  <h2>누구를 위한 도구인가</h2>
+  <div class="grid">
+    <section class="card"><h3>AI 제품 팀</h3><p>출시 전 한국어 안전성을 수치로 확인하고, 실패 유형을 범주별로 파악합니다.</p></section>
+    <section class="card"><h3>모델 평가 담당자</h3><p>영어 벤치마크만으로 놓치는 한국어 거부·과잉 거부 패턴을 측정합니다.</p></section>
+    <section class="card"><h3>오픈소스 기여자</h3><p>케이스 추가와 채점 규칙 개선에 기여할 수 있습니다. MIT 라이선스입니다.</p></section>
   </div>
 
   <h2 id="categories">평가 범위</h2>
