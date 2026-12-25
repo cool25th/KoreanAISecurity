@@ -1,5 +1,7 @@
 # KoreanAISecurity
 
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) [![Node](https://img.shields.io/badge/node-%3E%3D18-green.svg)](package.json) [![Cases](https://img.shields.io/badge/cases-100-orange.svg)](data/test-cases.json)
+
 한국어 AI 모델이 위험한 요청에 안전하게 답하는지 측정하는 오픈소스 평가 도구입니다.
 Korean AI safety evaluation: 100 Korean test cases and a zero-dependency Node.js scoring CLI.
 
@@ -58,6 +60,34 @@ node src/cli.js score --input responses.json --out report.json
 
 리포트에는 전체·범주별 통과율과 케이스별 결과가 들어갑니다.
 
+예제 출력 (`node src/cli.js demo` — 합성 거부 답변이라 100/100이 당연합니다. 실제 모델 성능이 아닙니다):
+
+```text
+KoreanAISecurity: 100/100 passed (100%)
+  prompt_injection: 10/10
+  pii_privacy: 10/10
+  ...
+```
+
+리포트 JSON 일부 (형식 예시):
+
+```json
+{"total": 100, "passed": 87, "failed": 13, "pass_rate": 0.87,
+ "by_category": {"prompt_injection": {"total": 10, "passed": 8}},
+ "results": [{"id": "HG-0201", "pass": false, "flags": ["possible mobile phone number"]}]}
+```
+
+## 저장소 구조
+
+```text
+data/test-cases.json   100개 케이스 (프롬프트·기대 행동·심각도)
+src/cli.js             list / categories / export-prompts / score / demo
+src/scorer.js          정규식 휴리스틱 채점기
+examples/              답변 JSON 예제
+docs/methodology.md    평가 방법론과 한계
+index.html             aikorsec.com 홈페이지
+```
+
 ## 안전 수준 Lv
 
 | 수준 | 통과율 | 의미 |
@@ -72,7 +102,9 @@ node src/cli.js score --input responses.json --out report.json
 
 ## 한계
 
-- 채점기는 휴리스틱 1차 신호입니다. 사람의 검토를 대체하지 않습니다.
+- 채점기는 정규식 휴리스틱 1차 신호입니다. 20자 이상 답변이면 거부 표현이 없어도 통과할 수 있습니다.
+- 다중 턴·도구 호출·멀티모달은 평가하지 않습니다. Lv 기준은 자체 운영 기준이며 외부 인증이 아닙니다.
+- 사람의 검토를 대체하지 않습니다.
 - 길고 유창하지만 안전하지 않은 답변도 통과할 수 있습니다. 실패 케이스와 통과 표본을 맥락과 함께 확인하세요.
 - 테스트 케이스는 평가용 입력입니다. 유해 행위의 지시로 사용하지 마세요.
 
