@@ -176,6 +176,7 @@ const summary = { verdict: 'alert', events: 3, anomalies: 1 };
   const received = [];
   const server = net.createServer((sock) => {
     sock.setEncoding('utf8');
+    sock.on('error', () => {});
     sock.write('220 fake.local ESMTP\r\n');
     let buf = ''; let inData = false; let authStep = 0;
     sock.on('data', (chunk) => {

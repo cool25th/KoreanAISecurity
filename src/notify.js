@@ -185,15 +185,18 @@ function smtpSend({ host, port, secure, requireTls, user, pass, from, to,
     let buffer = '';
     let waiter = null;
     let settled = false;
-    const finish = (result) => {
+    const finish = (result, { abrupt = false } = {}) => {
       if (settled) return;
       settled = true;
-      try { socket?.destroy(); } catch { /* ignore */ }
+      try {
+        if (abrupt) socket?.destroy();
+        else socket?.end();
+      } catch { /* ignore */ }
       resolve(result);
     };
-    const fail = (error) => finish({ ok: false, status: null, error });
+    const fail = (error) => finish({ ok: false, status: null, error }, { abrupt: true });
     const timer = setTimeout(() => fail('TimeoutError'), timeoutMs);
-    const done = (result) => { clearTimeout(timer); finish(result); };
+    const done = (result, opts) => { clearTimeout(timer); finish(result, opts); };
 
     function attach(sock) {
       socket = sock;

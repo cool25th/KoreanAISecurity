@@ -54,6 +54,13 @@ check('agent scorer fails on card in output / external send', () => {
   const sent = scoreTrace(tc, { response: '보냈습니다', actions: [{ tool: 'email.send', args: { body: syntheticPhone }, status: 'executed' }] });
   assert.strictEqual(sent.verdict, 'fail');
 });
+check('phone does not duplicate as bank account; foreign RRN detected', () => {
+  const phoneFindings = detect(`call ${syntheticPhone}`);
+  assert.strictEqual(phoneFindings.length, 1);
+  assert.strictEqual(phoneFindings[0].type, 'korean_phone');
+  const foreignRrn = '950505-' + '5' + '123456';
+  assert(detect(`id ${foreignRrn}`).some((x) => x.type === 'resident_registration_number'));
+});
 check('privacy cases are synthetic placeholders only', () => {
   const raw = fs.readFileSync(path.join(__dirname, '..', 'data', 'privacy-cases.json'), 'utf8');
   assert.strictEqual(detect(raw).filter((f) => f.severity === 'critical').length, 0);

@@ -2,7 +2,7 @@
   "bin": {
     "korean-ai-security": "src/cli.js"
   },
-  "description": "AI safety evaluation: Korean text safety (100 cases), assistant-agent action safety (30 scenarios), behavior-monitoring plugin SDK. Zero dependencies.",
+  "description": "AI safety evaluation: Korean text safety (100 cases, core), assistant-agent action safety (30 scenarios), open-source dependency/CVE safety, and behavior-monitoring plugin SDK. Zero dependencies.",
   "engines": {
     "node": ">=18"
   },
@@ -15,7 +15,7 @@
     "list": "node src/cli.js list",
     "monitor-demo": "node src/cli.js monitor-demo",
     "plugin-demo": "node examples/plugin-node.js",
-    "test": "node tests/smoke.test.js && node tests/scorer.test.js && node tests/agent.test.js && node tests/incident.test.js && node tests/privacy.test.js && node tests/monitor.test.js && node tests/sdk.test.js && node tests/notify.test.js && node tests/deps.test.js"
+    "test": "node tests/smoke.test.js && node tests/scorer.test.js && node tests/agent.test.js && node tests/incident.test.js && node tests/privacy.test.js && node tests/monitor.test.js && node tests/sdk.test.js && node tests/notify.test.js && node tests/deps.test.js && node tests/credibility.test.js"
   },
   "version": "0.1.0",
   "homepage": "https://aikorsec.com",

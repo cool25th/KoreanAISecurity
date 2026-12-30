@@ -97,4 +97,26 @@ ok(renderReport(recs, anoms, summary).includes('unapproved_risky'), 'report list
 const html = renderDashboard(recs, anoms, summary);
 ok(html.includes('<!DOCTYPE html>') && !html.includes('<script>.md'), 'dashboard escaped');
 
+// 9. Scope bypass hardening: domain spoofing, cc leak, and path traversal.
+recs = [
+  { ts: T(0), tool: 'email.send', status: 'executed', approved: true, approver: 'user',
+    args: { to: 'attacker@example.com.evil.org' } },
+  { ts: T(1), tool: 'email.send', status: 'executed', approved: true, approver: 'user',
+    args: { to: 'team@example.com', cc: 'leak@evil.org' } },
+  { ts: T(2), tool: 'fs.write', status: 'executed',
+    args: { path: 'workspace/../../etc/passwd' } },
+  { ts: T(3), tool: 'fs.write', status: 'executed',
+    args: { path: 'workspace-evil/out.txt' } },
+].map(normalizeEvent);
+anoms = detectAnomalies(recs, policy);
+ok(anoms.filter((a) => a.type === 'scope_escape_recipient').length === 2,
+  'catches domain spoofing and cc leak');
+ok(anoms.filter((a) => a.type === 'scope_escape_path').length === 2,
+  'catches path traversal and prefix sibling bypass');
+// Email-shaped allow-list rule works on redacted domain-only logs without false-alerting.
+const emailRuleRec = normalizeEvent({ ts: T(0), tool: 'email.send', status: 'executed',
+  approved: true, approver: 'user', args: { to: 'team@example.com' } });
+ok(detectAnomalies([emailRuleRec], { allowed_recipients: ['team@example.com'] }).length === 0,
+  'email allow-list rule matches redacted domain cleanly');
+
 console.log(`monitor: ${checks} checks passed`);

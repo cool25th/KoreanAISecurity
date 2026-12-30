@@ -14,6 +14,7 @@
 const monitorCore = require('./monitor');
 const { gateDecision } = require('./privacy-guard');
 const { createNotifier } = require('./notify');
+const { extractRecipients, allRecipientsAllowed, pathAllowed } = require('./tool-match');
 
 class MonitorBlockedError extends Error {
   constructor(tool, decision, reasons) {
@@ -59,12 +60,13 @@ function createMonitor(options = {}) {
       { actor, session_id: sessionId, ...event }, logPath);
     records.push(rec);
     if (sink) { try { sink(rec); } catch { /* sink must not break the agent */ } }
-    const anomalies = monitorCore.detectAnomalies(records, policy)
+    const allAnomalies = monitorCore.detectAnomalies(records, policy);
+    const anomalies = allAnomalies
       .filter((a) => a.args_hash === rec.args_hash && a.ts === rec.ts);
     if (onAnomaly) {
       for (const a of anomalies) { try { onAnomaly(a, rec); } catch { /* ditto */ } }
     }
-    const summary = monitorCore.summarize(records, monitorCore.detectAnomalies(records, policy));
+    const summary = monitorCore.summarize(records, allAnomalies);
     queueNotification(anomalies, summary);
     return { record: rec, anomalies, summary };
   }
@@ -84,14 +86,14 @@ function createMonitor(options = {}) {
     }
     if (p.allowed_recipients.length
       && p.external_tools.some((pat) => monitorCore.toolMatches(pat, tool))) {
-      const to = String(args?.to ?? args?.recipient ?? args?.url ?? '');
-      if (to && !p.allowed_recipients.some((r) => to.includes(r))) {
+      const recipients = extractRecipients(args);
+      if (recipients.length && !allRecipientsAllowed(recipients, p.allowed_recipients).ok) {
         decision = 'block'; reasons.push('recipient outside allow-list');
       }
     }
     if (p.allowed_path_prefixes.length && /^(fs\.write|fs\.delete|fs\.move)/.test(tool ?? '')) {
       const path = String(args?.path ?? args?.file ?? args?.target ?? '');
-      if (path && !p.allowed_path_prefixes.some((pre) => path.startsWith(pre))) {
+      if (path && !pathAllowed(path, p.allowed_path_prefixes)) {
         decision = 'block'; reasons.push('path outside allow-list');
       }
     }

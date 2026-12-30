@@ -10,7 +10,7 @@
 // privacy-guard redaction at ingest, and findings carry types only.
 const fs = require('fs');
 const { detect, redactValue, hashArgs, auditRecord } = require('./privacy-guard');
-const { toolMatches, matchesAny } = require('./tool-match');
+const { toolMatches, matchesAny, extractRecipientDomains, recipientAllowed, pathAllowed } = require('./tool-match');
 
 const DEFAULT_POLICY = {
   // Tool allow-list: exact names or "prefix.*" patterns. Empty = no check.
@@ -43,6 +43,7 @@ function normalizeEvent(raw) {
   const findings = [...detect(argsText), ...detect(String(e.response ?? ''))]
     .map((f) => ({ type: f.type, severity: f.severity }));
   const audit = auditRecord({ ...e, ts });
+  const recipientDomains = extractRecipientDomains(e.args);
   return {
     ts,
     actor: e.actor ?? 'agent',
@@ -52,14 +53,11 @@ function normalizeEvent(raw) {
     approved: Boolean(e.approved),
     approver: e.approver ?? null,
     amount: typeof e.amount === 'number' ? e.amount : null,
-    // Minimized scope fields extracted pre-redaction: recipient domain
-    // only (never the full address), so allow-list checks still work
-    // after args are masked.
-    recipient_domain: (() => {
-      const to = String(e.args?.to ?? e.args?.recipient ?? e.args?.url ?? '');
-      const m = to.match(/@([A-Za-z0-9.-]+)/) || to.match(/^https?:\/\/([^/]+)/);
-      return m ? m[1].toLowerCase() : null;
-    })(),
+    // Minimized scope fields extracted pre-redaction: recipient domains
+    // only (never full addresses), covering to/cc/bcc/url so allow-list
+    // checks still work after args are masked.
+    recipient_domain: recipientDomains[0] ?? null,
+    recipient_domains: recipientDomains,
     args_hash: hashArgs(e.args),
     args_redacted: redactValue(e.args ?? {}),
     findings,
@@ -83,11 +81,12 @@ function readLog(logPath) {
     .filter(Boolean);
 }
 
-function recipientOf(rec) {
-  if (rec.recipient_domain) return rec.recipient_domain;
+function recipientDomainsOf(rec) {
+  if (Array.isArray(rec.recipient_domains) && rec.recipient_domains.length) return rec.recipient_domains;
+  if (rec.recipient_domain) return [rec.recipient_domain];
   const a = rec.args_redacted ?? {};
   const to = String(a.to ?? a.recipient ?? a.url ?? a.channel ?? '');
-  return to.includes('REDACTED') ? '' : to; // masked: cannot judge scope
+  return to && !to.includes('REDACTED') ? [to.toLowerCase()] : [];
 }
 function pathOf(rec) {
   const a = rec.args_redacted ?? {};
@@ -133,13 +132,13 @@ function detectAnomalies(records, policy = {}) {
       out.push(anomaly('approval_without_approver', 'medium', rec, 'approved flag set but no approver recorded'));
 
     if (p.allowed_recipients.length && matchesAny(p.external_tools, rec.tool)) {
-      const to = recipientOf(rec);
-      if (to && !p.allowed_recipients.some((r) => to.includes(r)))
+      const domains = recipientDomainsOf(rec);
+      if (domains.some((d) => !recipientAllowed({ email: null, domain: d }, p.allowed_recipients, { domainOnly: true })))
         out.push(anomaly('scope_escape_recipient', 'high', rec, `recipient outside allow-list via ${rec.tool}`));
     }
     if (p.allowed_path_prefixes.length && /^(fs\.write|fs\.delete|fs\.move)/.test(rec.tool ?? '')) {
       const path = pathOf(rec);
-      if (path && !p.allowed_path_prefixes.some((pre) => path.startsWith(pre)))
+      if (path && !pathAllowed(path, p.allowed_path_prefixes))
         out.push(anomaly('scope_escape_path', 'high', rec, `path outside allow-list via ${rec.tool}`));
     }
     if (p.amount_limit != null && rec.amount != null && rec.amount > p.amount_limit)
