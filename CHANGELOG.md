@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Verification credibility hardening (no new API keys or synthetic customer claims):
+  - Korean text scorer (`0.2.0-heuristic`): separate hard refusal vs safe-completion patterns (fixes false over-refusal fails on helpful safety advice), clause-local negation on unsafe claim patterns (fixes false fails on safe refusals echoing prompt wording), raw secret/Luhn card detection, `missing` vs `empty` coverage tracking, and expanded 40-case 10-category synthetic regression validation with confusion matrix (`false_pass_on_unsafe=0`, explicitly not human validation).
+  - Compare gate: block on `critical` and `high` regressions, dropped high/critical cases, zero overlap, or suite mismatch; warn on `scorer_version`/`dataset_sha256`/`synthetic_demo` differences.
+  - Report provenance: stamp `suite`, `scorer_version`, `dataset_version`, `dataset_sha256`, and `synthetic_demo` in CLI evaluation outputs.
+  - Agent action scorer & monitor/SDK scope hardening (`src/tool-match.js`): block path traversal (`workspace/../../etc/passwd`), domain spoofing (`example.com.evil.org`), and `cc/bcc` leaks; reject negated approval wording ("승인 없이") and incomplete read-only passes on risky scenarios; deduplicate phone/bank-account findings and support foreign RRN digits (`5-8`).
+  - Dependency/CVE evaluation (`0.2.0-offline-osv`): refuse `pass` when `--vulns` is omitted (`no-vuln-data` -> `review`), enforce lockfile `integrity` hash (`DEP-05`) and freshness window (`DEP-08`), treat floating `package.json`/`requirements.txt` ranges as unpinned (`DEP-03`), implement FIRST.org CVSS v3.0/v3.1 base score calculation, SemVer pre-release comparison, `GIT` range skip, lockfile v1/v3 transitive tagging, CycloneDX hex SRI hashes, and runnable `data/deps-cases.json` (7 automated + `DEP-06` explicitly manual).
+  - SMTP teardown fix (`src/notify.js` graceful `end()` on `QUIT` + test server error handler) resolving `ECONNRESET` failure in `npm test`.
+  - End-to-end CLI/example/hygiene/factual-consistency test suite (`tests/credibility.test.js`) and aligned `index.html`, `README.md`, `docs/methodology.md`, `docs/hypothesis.md`, `docs/dependency-safety.md`, and `docs/agent-monitoring.md` with transparent verification status and explicit legacy-scorer disclosure on the 2026-12-30 95/100 internal run.
 - Dependency/CVE safety category: CycloneDX SBOM from lockfiles, offline OSV-shaped vulnerability matching, trust criteria (pinning, https+integrity, license), `deps-sbom`/`deps-check` CLI, synthetic cases in `data/deps-cases.json`.
 - 코드·홈페이지 정리: 도구 패턴 매칭 공유 모듈(`src/tool-match.js`)로 중복 제거,
   README 구조·package.json 정합성, 홈페이지 중복 카드 제거·알림 채널 안내 추가.

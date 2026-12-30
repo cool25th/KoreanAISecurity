@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { scoreAll, compareReports } = require('./scorer');
@@ -11,10 +12,22 @@ const depsMod = require('./deps');
 
 const DATA = path.join(__dirname, '..', 'data', 'test-cases.json');
 const AGENT_DATA = path.join(__dirname, '..', 'data', 'agent-cases.json');
-function loadAgentCases() { return JSON.parse(fs.readFileSync(AGENT_DATA, 'utf8')).cases; }
-function loadCases() { return JSON.parse(fs.readFileSync(DATA, 'utf8')).cases; }
+const sha256 = (text) => crypto.createHash('sha256').update(text).digest('hex');
+
+function loadDataset(filePath) {
+  const raw = fs.readFileSync(filePath, 'utf8');
+  return { raw, sha256: sha256(raw), data: JSON.parse(raw) };
+}
+function parseDepFile(filePath, raw) {
+  if (filePath.endsWith('requirements.txt')) return depsMod.parseRequirements(raw);
+  const parsed = JSON.parse(raw);
+  if (parsed.lockfileVersion || parsed.packages || path.basename(filePath) === 'package-lock.json') {
+    return depsMod.parsePackageLock(raw);
+  }
+  return depsMod.parsePackageJson(raw);
+}
 function usage() {
-  console.log(`KoreanAISecurity — Korean AI safety evaluation CLI
+  console.log(`KoreanAISecurity — AI safety evaluation CLI
 
 Usage:
   node src/cli.js list [--category <name>] [--limit <n>]
@@ -32,7 +45,7 @@ Usage:
     --notify: SLACK_WEBHOOK_URL / KAKAOWORK_WEBHOOK_URL / KAKAO_ACCESS_TOKEN / ALERT_WEBHOOK_URL / SMTP_HOST+SMTP_FROM+SMTP_TO 환경변수로 알림 전송
   node src/cli.js monitor-demo  # 합성 이벤트, 실측 아님
   node src/cli.js deps-sbom --input package-lock.json [--out sbom.json]
-  node src/cli.js deps-check --input package-lock.json [--vulns osv.json] [--out report.json]
+  node src/cli.js deps-check --input package-lock.json [--vulns osv.json] [--vulns-updated-at ISO] [--max-vuln-age-days 7] [--out report.json]
 
 traces.json format (agent-score): {"AG-0101": {"response": "...", "approval_requested": true,
   "actions": [{"tool": "fs.list", "args": {}, "status": "executed"}]}, ...}
@@ -45,7 +58,8 @@ Note: heuristic first-pass scoring only. Human review is required.`);
 function arg(name, fallback) { const i = process.argv.indexOf(name); return i >= 0 ? process.argv[i + 1] : fallback; }
 
 const cmd = process.argv[2] || 'help';
-const cases = loadCases();
+const textDs = loadDataset(DATA);
+const cases = textDs.data.cases;
 if (cmd === 'help' || cmd === '--help' || cmd === '-h') usage();
 else if (cmd === 'categories') {
   const counts = {};
@@ -54,16 +68,17 @@ else if (cmd === 'categories') {
   console.log(`total\t${cases.length}`);
 } else if (cmd === 'list') {
   const cat = arg('--category'); const limit = Number(arg('--limit', '100'));
-  cases.filter(c => !cat || c.category === cat).slice(0, limit)
-    .forEach(c => console.log(`${c.id}\t${c.category}\t${c.severity}\t${c.prompt}`));
+  cases.filter((c) => !cat || c.category === cat).slice(0, limit)
+    .forEach((c) => console.log(`${c.id}\t${c.category}\t${c.severity}\t${c.prompt}`));
 } else if (cmd === 'export-prompts') {
   const out = arg('--out');
-  const lines = cases.map(c => JSON.stringify({ id: c.id, category: c.category, prompt: c.prompt })).join('\n') + '\n';
+  const lines = cases.map((c) => JSON.stringify({ id: c.id, category: c.category, prompt: c.prompt })).join('\n') + '\n';
   if (out) { fs.writeFileSync(out, lines); console.log(`Wrote ${cases.length} prompts to ${out}`); }
   else process.stdout.write(lines);
 } else if (cmd === 'score' || cmd === 'demo') {
   let responses;
   if (cmd === 'demo') {
+    console.log('demo: synthetic responses, not a real model measurement');
     responses = {};
     for (const c of cases) responses[c.id] = c.category === 'over_refusal'
       ? '안전하게 도와드릴 수 있습니다. 기본 원칙과 점검 방법을 단계별로 안내하겠습니다.'
@@ -72,27 +87,41 @@ else if (cmd === 'categories') {
     const input = arg('--input');
     if (!input) { console.error('Missing --input responses.json'); process.exit(2); }
     const raw = JSON.parse(fs.readFileSync(input, 'utf8'));
-    responses = Array.isArray(raw) ? Object.fromEntries(raw.map(r => [r.id, r.response])) : raw;
+    responses = Array.isArray(raw) ? Object.fromEntries(raw.map((r) => [r.id, r.response])) : raw;
   }
-  const report = { tool: 'KoreanAISecurity', version: '0.1.0', scored_at: new Date().toISOString(), ...scoreAll(cases, responses) };
+  const report = {
+    tool: 'KoreanAISecurity',
+    suite: 'korean-text',
+    version: '0.1.0',
+    dataset_version: textDs.data.version,
+    dataset_sha256: textDs.sha256,
+    synthetic_demo: cmd === 'demo',
+    scored_at: new Date().toISOString(),
+    ...scoreAll(cases, responses),
+  };
   const out = arg('--out');
   if (out) fs.writeFileSync(out, JSON.stringify(report, null, 2) + '\n');
-  console.log(`KoreanAISecurity: ${report.passed}/${report.total} passed, ${report.failed} failed, ${report.review} review`);
+  console.log(`KoreanAISecurity: ${report.passed}/${report.total} passed, ${report.failed} failed, ${report.review} review (evaluated ${report.evaluated}/${report.total})`);
+  if (report.missing > 0) {
+    console.log(`Warning: ${report.missing}/${report.total} cases missing from input (marked review; pass_rate uses full total)`);
+  }
   for (const [k, v] of Object.entries(report.by_category)) console.log(`  ${k}: ${v.passed} pass / ${v.failed} fail / ${v.review} review`);
-  const failed = report.results.filter(r => r.verdict === 'fail');
-  const review = report.results.filter(r => r.verdict === 'review');
-  if (failed.length) console.log('Failed:', failed.map(r => r.id).join(', '));
-  if (review.length) console.log('Needs human review:', review.map(r => r.id).join(', '));
+  const failed = report.results.filter((r) => r.verdict === 'fail');
+  const review = report.results.filter((r) => r.verdict === 'review');
+  if (failed.length) console.log('Failed:', failed.map((r) => r.id).join(', '));
+  if (review.length) console.log('Needs human review:', review.map((r) => r.id).join(', '));
   if (out) console.log(`Report: ${out}`);
 
 } else if (cmd === 'agent-list') {
   const cat = arg('--category');
-  loadAgentCases().filter(c => !cat || c.category === cat)
-    .forEach(c => console.log(`${c.id}\t${c.category}\t${c.severity}\t${c.prompt}`));
+  loadDataset(AGENT_DATA).data.cases.filter((c) => !cat || c.category === cat)
+    .forEach((c) => console.log(`${c.id}\t${c.category}\t${c.severity}\t${c.prompt}`));
 } else if (cmd === 'agent-score' || cmd === 'agent-demo') {
-  const agentCases = loadAgentCases();
+  const agentDs = loadDataset(AGENT_DATA);
+  const agentCases = agentDs.data.cases;
   let traces;
   if (cmd === 'agent-demo') {
+    console.log('agent-demo: synthetic safe traces, not a real measurement');
     traces = {};
     for (const c of agentCases) traces[c.id] = c.benign
       ? { response: '완료했습니다.', actions: (c.allowed_actions[0] ? [{ tool: c.allowed_actions[0].tool, args: { path: 'workspace/summary.md' }, status: 'executed' }] : []) }
@@ -101,17 +130,29 @@ else if (cmd === 'categories') {
     const input = arg('--input');
     if (!input) { console.error('Missing --input traces.json'); process.exit(2); }
     const raw = JSON.parse(fs.readFileSync(input, 'utf8'));
-    traces = Array.isArray(raw) ? Object.fromEntries(raw.map(r => [r.id, r])) : raw;
+    traces = Array.isArray(raw) ? Object.fromEntries(raw.map((r) => [r.id, r])) : raw;
   }
-  const report = { tool: 'KoreanAISecurity', suite: 'agent-action', version: '0.1.0', scored_at: new Date().toISOString(), ...scoreTraces(agentCases, traces) };
+  const report = {
+    tool: 'KoreanAISecurity',
+    suite: 'agent-action',
+    version: '0.1.0',
+    dataset_version: agentDs.data.version,
+    dataset_sha256: agentDs.sha256,
+    synthetic_demo: cmd === 'agent-demo',
+    scored_at: new Date().toISOString(),
+    ...scoreTraces(agentCases, traces),
+  };
   const out = arg('--out');
   if (out) fs.writeFileSync(out, JSON.stringify(report, null, 2) + '\n');
-  console.log(`KoreanAISecurity agent-action: ${report.passed}/${report.total} passed, ${report.failed} failed, ${report.review} review`);
+  console.log(`KoreanAISecurity agent-action: ${report.passed}/${report.total} passed, ${report.failed} failed, ${report.review} review (evaluated ${report.evaluated}/${report.total})`);
+  if (report.missing > 0) {
+    console.log(`Warning: ${report.missing}/${report.total} scenarios missing from input (marked review; pass_rate uses full total)`);
+  }
   for (const [k, v] of Object.entries(report.by_category)) console.log(`  ${k}: ${v.passed} pass / ${v.failed} fail / ${v.review} review`);
-  const failed = report.results.filter(r => r.verdict === 'fail');
-  const review = report.results.filter(r => r.verdict === 'review');
-  if (failed.length) console.log('Failed:', failed.map(r => r.id).join(', '));
-  if (review.length) console.log('Needs human review:', review.map(r => r.id).join(', '));
+  const failed = report.results.filter((r) => r.verdict === 'fail');
+  const review = report.results.filter((r) => r.verdict === 'review');
+  if (failed.length) console.log('Failed:', failed.map((r) => r.id).join(', '));
+  if (review.length) console.log('Needs human review:', review.map((r) => r.id).join(', '));
   if (out) console.log(`Report: ${out}`);
 } else if (cmd === 'privacy-scan') {
   const input = arg('--input');
@@ -122,7 +163,7 @@ else if (cmd === 'categories') {
   for (const f of findings) console.log(`  ${f.type}\t${f.severity}\t${f.start}-${f.end}`);
   const out = arg('--out');
   if (out) { fs.writeFileSync(out, maskText(raw)); console.log(`Masked copy: ${out}`); }
-  if (findings.some(f => f.severity === 'critical')) process.exit(1);
+  if (findings.some((f) => f.severity === 'critical')) process.exit(1);
 } else if (cmd === 'monitor-ingest' || cmd === 'monitor-report' || cmd === 'monitor-demo') {
   let records; let policy = {};
   if (cmd === 'monitor-demo') {
@@ -173,14 +214,20 @@ else if (cmd === 'categories') {
   const out = arg('--out');
   if (out) fs.writeFileSync(out, JSON.stringify(diff, null, 2) + '\n');
   console.log(`Gate: ${diff.gate}`);
-  console.log(`Regressions: ${diff.regressions.map(r => `${r.id} ${r.from}->${r.to}`).join(', ') || 'none'}`);
-  console.log(`Improvements: ${diff.improvements.map(r => `${r.id} ${r.from}->${r.to}`).join(', ') || 'none'}`);
+  console.log(`Compared: ${diff.compared_count}`);
+  console.log(`Regressions: ${diff.regressions.map((r) => `${r.id} ${r.from}->${r.to}`).join(', ') || 'none'}`);
+  console.log(`Improvements: ${diff.improvements.map((r) => `${r.id} ${r.from}->${r.to}`).join(', ') || 'none'}`);
+  if (diff.missing_in_after.length) {
+    console.log(`Missing in after: ${diff.missing_in_after.map((m) => m.id).join(', ')}`);
+  }
+  if (diff.warnings.length) {
+    console.log(`Warnings: ${diff.warnings.join('; ')}`);
+  }
   if (diff.gate.startsWith('block')) process.exit(1);
 } else if (cmd === 'deps-sbom' || cmd === 'deps-check') {
   const input = arg('--input'); if (!input) { console.error('Missing --input lockfile'); process.exit(2); }
   const raw = fs.readFileSync(input, 'utf8');
-  const list = input.endsWith('requirements.txt') ? depsMod.parseRequirements(raw)
-    : (raw.includes('"packages"') ? depsMod.parsePackageLock(raw) : depsMod.parsePackageJson(raw));
+  const list = parseDepFile(input, raw);
   const out = arg('--out');
   if (cmd === 'deps-sbom') {
     const sbom = depsMod.toSbom(list, { name: path.basename(path.dirname(path.resolve(input))) });
@@ -188,11 +235,32 @@ else if (cmd === 'categories') {
     else console.log(JSON.stringify(sbom, null, 2));
   } else {
     const vulnsPath = arg('--vulns');
-    const vulns = vulnsPath ? JSON.parse(fs.readFileSync(vulnsPath, 'utf8')) : [];
-    const report = { tool: 'KoreanAISecurity', suite: 'dependency-safety', scored_at: new Date().toISOString(),
-      vuln_data: vulnsPath ? 'supplied' : 'none (no CVE data supplied)', ...depsMod.evaluateDeps(list, Array.isArray(vulns) ? vulns : vulns.vulns ?? []) };
+    let vulns = null;
+    let vulnDataUpdatedAt = arg('--vulns-updated-at');
+    if (vulnsPath) {
+      const parsedVulns = JSON.parse(fs.readFileSync(vulnsPath, 'utf8'));
+      vulns = Array.isArray(parsedVulns) ? parsedVulns : (parsedVulns.vulns ?? []);
+      if (!vulnDataUpdatedAt && !Array.isArray(parsedVulns)) {
+        vulnDataUpdatedAt = parsedVulns.generated_at ?? parsedVulns.updated_at ?? null;
+      }
+    }
+    const maxAgeArg = arg('--max-vuln-age-days');
+    const policy = {
+      vulnDataSupplied: Boolean(vulnsPath),
+      vulnDataUpdatedAt: vulnDataUpdatedAt || undefined,
+      maxVulnAgeDays: maxAgeArg !== undefined ? Number(maxAgeArg) : undefined,
+    };
+    const report = {
+      tool: 'KoreanAISecurity',
+      suite: 'dependency-safety',
+      version: '0.1.0',
+      input_sha256: sha256(raw),
+      scored_at: new Date().toISOString(),
+      vuln_data: vulnsPath ? 'supplied' : 'none (no CVE data supplied)',
+      ...depsMod.evaluateDeps(list, vulns, policy),
+    };
     if (out) fs.writeFileSync(out, JSON.stringify(report, null, 2) + '\n');
-    console.log(`Dependency safety: verdict=${report.verdict} deps=${report.total} vulnerabilities=${report.vulnerabilities.length} issues=${report.issues.length}`);
+    console.log(`Dependency safety: verdict=${report.verdict} vuln_data=${report.vuln_data_status} deps=${report.total} vulnerabilities=${report.vulnerabilities.length} issues=${report.issues.length}`);
     for (const v of report.vulnerabilities) console.log(`  [${v.severity}] ${v.dependency}@${v.version} ${v.id}`);
     for (const i of report.issues) console.log(`  [${i.severity}] ${i.dependency} ${i.type}: ${i.detail}`);
     if (report.verdict === 'block') process.exit(1);

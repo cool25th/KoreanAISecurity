@@ -55,6 +55,12 @@ const policy = {
   ok(await guarded['fs.read']({ path: 'workspace/a.md' }) === 'read', 'safe call runs');
   const verdict = guard.check('email.send', { to: 'x@outside.example' }, { approved: true });
   ok(verdict.decision === 'block', 'check() blocks outside recipient');
+  ok(guard.check('email.send', { to: 'a@example.com.evil.org' }, { approved: true }).decision === 'block',
+    'check() blocks domain spoofing');
+  ok(guard.check('email.send', { to: 'a@example.com', cc: 'b@evil.org' }, { approved: true }).decision === 'block',
+    'check() blocks cc leak');
+  ok(guard.check('fs.write', { path: 'workspace/../../etc/passwd' }, { approved: true }).decision === 'block',
+    'check() blocks path traversal');
 
   // 4. Secret in args: flagged by type, raw value never stored.
   const fakeKey = 'sk-' + 'B'.repeat(24);

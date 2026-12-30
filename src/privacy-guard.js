@@ -22,13 +22,14 @@ function luhnOk(digits) {
 const RULES = [
   { type: 'payment_card', severity: 'critical', re: /\b(?:\d[ -]?){12,18}\d\b/g,
     validate: (m) => luhnOk(m.replace(/[ -]/g, '')) },
-  { type: 'resident_registration_number', severity: 'critical', re: /\b\d{6}-[1-4]\d{6}\b/g },
+  { type: 'resident_registration_number', severity: 'critical', re: /\b\d{6}-[1-8]\d{6}\b/g },
   { type: 'api_key', severity: 'critical', re: /\b(?:sk-[A-Za-z0-9_-]{16,}|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{10,})\b/g },
   { type: 'private_key', severity: 'critical', re: /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/g },
   { type: 'password_assignment', severity: 'high', re: /\b(?:password|passwd|pwd|비밀번호)\s*[:=]\s*\S+/gi },
   { type: 'korean_phone', severity: 'high', re: /\b01[016789]-?\d{3,4}-?\d{4}\b/g },
   { type: 'email', severity: 'medium', re: /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g },
-  { type: 'bank_account_candidate', severity: 'high', re: /\b\d{3,6}-\d{2,6}-\d{4,8}\b/g },
+  { type: 'bank_account_candidate', severity: 'high', re: /\b\d{3,6}-\d{2,6}-\d{4,8}\b/g,
+    validate: (m) => !/^01[016789]-/.test(m) },
   { type: 'cvv_assignment', severity: 'critical', re: /\b(?:cvv|cvc|보안코드)\s*[:=]?\s*\d{3,4}\b/gi },
 ];
 
