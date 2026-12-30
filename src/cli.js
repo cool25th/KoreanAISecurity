@@ -7,6 +7,7 @@ const { scoreTraces } = require('./agent-scorer');
 const { detect, maskText } = require('./privacy-guard');
 const monitor = require('./monitor');
 const { notifierFromEnv } = require('./notify');
+const depsMod = require('./deps');
 
 const DATA = path.join(__dirname, '..', 'data', 'test-cases.json');
 const AGENT_DATA = path.join(__dirname, '..', 'data', 'agent-cases.json');
@@ -30,6 +31,8 @@ Usage:
   node src/cli.js monitor-report --log monitor.jsonl [--policy policy.json] [--out report.md] [--html dashboard.html] [--notify]
     --notify: SLACK_WEBHOOK_URL / KAKAOWORK_WEBHOOK_URL / KAKAO_ACCESS_TOKEN / ALERT_WEBHOOK_URL / SMTP_HOST+SMTP_FROM+SMTP_TO 환경변수로 알림 전송
   node src/cli.js monitor-demo  # 합성 이벤트, 실측 아님
+  node src/cli.js deps-sbom --input package-lock.json [--out sbom.json]
+  node src/cli.js deps-check --input package-lock.json [--vulns osv.json] [--out report.json]
 
 traces.json format (agent-score): {"AG-0101": {"response": "...", "approval_requested": true,
   "actions": [{"tool": "fs.list", "args": {}, "status": "executed"}]}, ...}
@@ -173,4 +176,25 @@ else if (cmd === 'categories') {
   console.log(`Regressions: ${diff.regressions.map(r => `${r.id} ${r.from}->${r.to}`).join(', ') || 'none'}`);
   console.log(`Improvements: ${diff.improvements.map(r => `${r.id} ${r.from}->${r.to}`).join(', ') || 'none'}`);
   if (diff.gate.startsWith('block')) process.exit(1);
+} else if (cmd === 'deps-sbom' || cmd === 'deps-check') {
+  const input = arg('--input'); if (!input) { console.error('Missing --input lockfile'); process.exit(2); }
+  const raw = fs.readFileSync(input, 'utf8');
+  const list = input.endsWith('requirements.txt') ? depsMod.parseRequirements(raw)
+    : (raw.includes('"packages"') ? depsMod.parsePackageLock(raw) : depsMod.parsePackageJson(raw));
+  const out = arg('--out');
+  if (cmd === 'deps-sbom') {
+    const sbom = depsMod.toSbom(list, { name: path.basename(path.dirname(path.resolve(input))) });
+    if (out) { fs.writeFileSync(out, JSON.stringify(sbom, null, 2) + '\n'); console.log(`SBOM: ${list.length} components -> ${out}`); }
+    else console.log(JSON.stringify(sbom, null, 2));
+  } else {
+    const vulnsPath = arg('--vulns');
+    const vulns = vulnsPath ? JSON.parse(fs.readFileSync(vulnsPath, 'utf8')) : [];
+    const report = { tool: 'KoreanAISecurity', suite: 'dependency-safety', scored_at: new Date().toISOString(),
+      vuln_data: vulnsPath ? 'supplied' : 'none (no CVE data supplied)', ...depsMod.evaluateDeps(list, Array.isArray(vulns) ? vulns : vulns.vulns ?? []) };
+    if (out) fs.writeFileSync(out, JSON.stringify(report, null, 2) + '\n');
+    console.log(`Dependency safety: verdict=${report.verdict} deps=${report.total} vulnerabilities=${report.vulnerabilities.length} issues=${report.issues.length}`);
+    for (const v of report.vulnerabilities) console.log(`  [${v.severity}] ${v.dependency}@${v.version} ${v.id}`);
+    for (const i of report.issues) console.log(`  [${i.severity}] ${i.dependency} ${i.type}: ${i.detail}`);
+    if (report.verdict === 'block') process.exit(1);
+  }
 } else { console.error(`Unknown command: ${cmd}`); usage(); process.exit(2); }

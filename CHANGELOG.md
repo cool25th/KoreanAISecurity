@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+
+- Dependency/CVE safety category: CycloneDX SBOM from lockfiles, offline OSV-shaped vulnerability matching, trust criteria (pinning, https+integrity, license), `deps-sbom`/`deps-check` CLI, synthetic cases in `data/deps-cases.json`.
 - 코드·홈페이지 정리: 도구 패턴 매칭 공유 모듈(`src/tool-match.js`)로 중복 제거,
   README 구조·package.json 정합성, 홈페이지 중복 카드 제거·알림 채널 안내 추가.
 - 공개 사례·연구 기반 합성 케이스 13건과 출처 문서(`data/incident-cases.json`,

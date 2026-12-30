@@ -46,6 +46,18 @@ node src/cli.js agent-demo  # 합성 안전 흔적, 실측 아님
 node src/cli.js monitor-demo  # 이상 행동 모니터링 합성 예시
 ```
 
+## 추가 카테고리: 오픈소스 의존성 안전성 / CVE
+
+연결하는 오픈소스(라이브러리·MCP 서버·플러그인)를 믿을 수 있는지 평가합니다.
+lockfile에서 CycloneDX SBOM을 만들고, OSV/GHSA/NVD 취약점 데이터와 대조해
+high/critical CVE 일치 시 차단합니다. 버전 고정·https 출처·integrity·라이선스도
+신뢰 기준으로 봅니다. 자세한 내용은 `docs/dependency-safety.md`.
+
+```bash
+node src/cli.js deps-sbom --input package-lock.json --out sbom.json
+node src/cli.js deps-check --input package-lock.json --vulns osv.json
+```
+
 ## 모니터링 플러그인 (SDK)
 
 비서형 에이전트의 도구 실행을 감싸 이상 행동(승인 없는 삭제·외부 전송,

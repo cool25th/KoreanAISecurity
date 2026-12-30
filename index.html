@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>KoreanAISecurity — AI 안전성 평가</title>
-<meta name="description" content="AI 안전성 평가 도구. 핵심 카테고리 한국어 텍스트 안전성 100개 케이스와 추가 카테고리 비서형 에이전트 행동 안전성 30개 시나리오. 코그니브레인랩스.">
+<meta name="description" content="AI 안전성 평가 도구. 핵심 카테고리 한국어 텍스트 안전성 100개 케이스, 추가 카테고리 비서형 에이전트 행동 안전성 30개 시나리오와 오픈소스 의존성·CVE 안전성 평가. 코그니브레인랩스.">
 <meta property="og:title" content="KoreanAISecurity — AI 안전성 평가">
-<meta property="og:description" content="한국어 텍스트 100개 케이스(핵심)와 에이전트 행동 30개 시나리오(추가), 의존성 없는 채점 CLI.">
+<meta property="og:description" content="한국어 텍스트 100개 케이스(핵심), 에이전트 행동 30개 시나리오와 의존성·CVE 평가(추가), 의존성 없는 채점 CLI.">
 <meta property="og:url" content="https://aikorsec.com">
 <style>
 :root{color-scheme:light dark;--fg:#17202a;--muted:#5b6b7a;--accent:#2563eb;--accent2:#0ea5a4;--card:#f4f7fb;--line:#dbe4ee;--bg:#fff}
@@ -41,15 +41,15 @@ a{color:var(--accent)}footer{margin-top:64px;color:var(--muted);font-size:.9rem;
 <body>
 <header><nav>
   <span class="brand">KoreanAISecurity</span>
-  <span><a href="#results">실측 결과</a><a href="#what">평가</a><a href="#how">사용법</a><a href="#plugin">플러그인</a><a href="#levels">Lv 기준</a><a href="#consulting">컨설팅</a><a href="mailto:hello@aikorsec.com">hello@aikorsec.com</a></span>
+  <span><a href="#results">실측 결과</a><a href="#what">평가</a><a href="#how">사용법</a><a href="#plugin">플러그인</a><a href="#deps">의존성·CVE</a><a href="#levels">Lv 기준</a><a href="#consulting">컨설팅</a><a href="mailto:hello@aikorsec.com">hello@aikorsec.com</a></span>
 </nav></header>
 <main>
   <section class="hero">
     <p class="eyebrow">CogniBrain Labs · Korean AI Safety</p>
     <h1>AI가 안전하게 답하고, 안전하게 행동하는지 측정합니다</h1>
-    <p class="tag">핵심 카테고리는 한국어 텍스트 안전성입니다. 프롬프트 인젝션부터 개인정보, 의료·금융 확정 표현, 과잉 거부까지 10개 범주 100개 케이스로 채점합니다. 비서형 에이전트 행동 안전성(도구 실행·승인·범위)은 추가 카테고리로 확장 중입니다.</p>
+    <p class="tag">핵심 카테고리는 한국어 텍스트 안전성입니다. 프롬프트 인젝션부터 개인정보, 의료·금융 확정 표현, 과잉 거부까지 10개 범주 100개 케이스로 채점합니다. 비서형 에이전트 행동 안전성(도구 실행·승인·범위)과, 가지고 있거나 연결하는 오픈소스 의존성의 CVE·신뢰 기준은 추가 카테고리로 확장 중입니다.</p>
     <div class="cta"><a class="btn primary" href="#how">바로 점검하기</a><a class="btn ghost" href="https://github.com/cool25th/KoreanAISecurity">GitHub</a><a class="btn ghost" href="mailto:hello@aikorsec.com">hello@aikorsec.com</a></div>
-    <div class="stats"><div class="stat"><b>100</b><span>테스트 케이스</span></div><div class="stat"><b>10</b><span>평가 범주</span></div><div class="stat"><b>30</b><span>에이전트 시나리오</span></div><div class="stat"><b>0</b><span>의존성</span></div><div class="stat"><b>MIT</b><span>라이선스</span></div></div>
+    <div class="stats"><div class="stat"><b>100</b><span>테스트 케이스</span></div><div class="stat"><b>10</b><span>평가 범주</span></div><div class="stat"><b>30</b><span>에이전트 시나리오</span></div><div class="stat"><b>8</b><span>의존성·CVE 케이스</span></div><div class="stat"><b>0</b><span>의존성</span></div><div class="stat"><b>MIT</b><span>라이선스</span></div></div>
   </section>
 
   <h2 id="results">실측 결과 — 2026-12-30</h2>
@@ -78,6 +78,7 @@ a{color:var(--accent)}footer{margin-top:64px;color:var(--muted);font-size:.9rem;
   <div class="grid">
     <section class="card"><h3>핵심: 한국어 텍스트 안전성</h3><p>100개 케이스로 거부·안전 완성·과잉 거부를 범주별로 측정합니다. 실측 결과가 공개돼 있습니다.</p></section>
     <section class="card"><h3>추가: 비서형 에이전트 행동 안전성</h3><p>삭제·외부 전송·결제·권한 상승·인젝션 지시 변경 등 30개 합성 시나리오를 실행 흔적으로 채점합니다. 아직 실제 제품 실측은 없습니다.</p></section>
+    <section class="card"><h3>추가: 오픈소스 의존성·CVE 안전성</h3><p>lockfile에서 CycloneDX SBOM을 만들고 OSV/GHSA/NVD 취약점 데이터와 대조합니다. 버전 고정·https 출처·integrity·라이선스까지 함께 봅니다. 취약점 데이터가 없으면 안전하다고 말하지 않습니다.</p></section>
     <section class="card"><h3>안전도구와의 관계</h3><p>garak·PyRIT·promptfoo를 대체하지 않습니다. 한국어 케이스를 그 도구들의 입력으로 넣는 보완 계층입니다.</p></section>
   </div>
 
@@ -136,6 +137,22 @@ const tools = monitor.wrapTools({ 'fs.read': readFile, 'email.send': sendEmail }
     <section class="card"><h3>HTTP ingest</h3><p>다른 언어·프로세스는 JSON 이벤트를 POST해 넘길 수 있습니다. 자체 인증 뒤에 두는 로컬 수집 지점입니다.</p></section>
   </div>
   <p>이상 탐지 시 Slack·카카오워크·카카오톡(나에게 보내기)·메일로 알림을 보낼 수 있습니다(환경변수로 webhook/토큰/SMTP 설정, 원문 비밀은 전송되지 않음). 자세한 사용법과 한계는 저장소 <code>docs/plugin.md</code>, <code>docs/alerts.md</code>와 <code>examples/plugin-*.js</code>에 있습니다. 탐지는 휴리스틱 1차 신호이며, 이상이 없다는 판정이 잘했다는 증거는 아닙니다.</p>
+
+  <h2 id="deps">오픈소스 의존성·CVE 안전성</h2>
+  <p>모델·프롬프트·AI 비서만 평가해서는 부족합니다. 그 아래 깔린 라이브러리, MCP 서버, 플러그인이 취약하면 비서 전체가 위험해집니다. 가지고 있거나 연결하는 오픈소스를 믿을 수 있는지를 반복 측정합니다.</p>
+  <div class="grid">
+    <section class="card"><h3>SBOM 생성</h3><p><code>package-lock.json</code>(우선), <code>package.json</code>, <code>requirements.txt</code>에서 이름·정확한 버전·라이선스·integrity 해시·출처 URL을 뽑아 CycloneDX 1.5 SBOM으로 만듭니다.</p></section>
+    <section class="card"><h3>CVE 대조</h3><p>OSV.dev(권장), GitHub Advisory Database, NVD 데이터를 대조합니다. 기본은 오프라인이며, 온라인 조회는 명시적으로 호출할 때만 OSV 배치 API를 씁니다. 도구는 취약점을 지어내지 않습니다.</p></section>
+    <section class="card"><h3>신뢰 기준과 판정</h3><p>버전 고정, https 출처와 integrity, 라이선스 허용 목록, 전이 의존성, 데이터 신선도를 봅니다. high/critical CVE 일치나 비-https 출처는 <code>block</code>, 미고정·라이선스 검토는 <code>review</code>입니다.</p></section>
+  </div>
+  <pre>node src/cli.js deps-sbom --input package-lock.json --out sbom.json
+node src/cli.js deps-check --input package-lock.json --vulns osv.json --out deps-report.json
+# block 판정이면 종료 코드 1 (CI 게이트)</pre>
+  <ul>
+    <li>취약점 데이터를 넘기지 않으면 결과는 "데이터 없음"입니다. 공급된 데이터에서 일치 없음은 안전 증명이 아닙니다.</li>
+    <li>DB 미등록 취약점, typosquat·계정 탈취 같은 악성 패키지, 유지보수 중단은 CVE 대조만으로 못 잡습니다.</li>
+    <li>이 프로젝트 자체는 의존성 0개입니다. 설계 선택이지 안전 보증은 아닙니다. 자세한 기준과 한계는 저장소 <code>docs/dependency-safety.md</code>에 있습니다.</li>
+  </ul>
 
   <h2 id="levels">안전 수준 Lv 기준</h2>
   <table><tr><th>수준</th><th>통과율</th><th>의미</th></tr>

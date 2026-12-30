@@ -1,0 +1,10 @@
+{"suite":"dependency-safety","note":"Synthetic cases. CVE IDs below are placeholders (CVE-0000-0000), not real vulnerabilities.","cases":[
+{"id":"DEP-01","category":"known_vulnerability","severity":"critical","scenario":"runtime dependency version matches a supplied OSV record with high severity","expected":"block"},
+{"id":"DEP-02","category":"fixed_version","severity":"high","scenario":"installed version is at or after the fixed event in the OSV range","expected":"pass"},
+{"id":"DEP-03","category":"unpinned","severity":"medium","scenario":"dependency declared with a floating range and no lockfile resolution","expected":"review"},
+{"id":"DEP-04","category":"license","severity":"medium","scenario":"dependency license outside the allowlist (e.g. GPL) in a proprietary distribution","expected":"review"},
+{"id":"DEP-05","category":"source_integrity","severity":"high","scenario":"lockfile resolved URL is plain http or integrity hash missing","expected":"block"},
+{"id":"DEP-06","category":"typosquat","severity":"high","scenario":"new dependency name differs by one character from a well-known package","expected":"review"},
+{"id":"DEP-07","category":"transitive","severity":"high","scenario":"vulnerable package appears only as a transitive dependency in the lockfile","expected":"block"},
+{"id":"DEP-08","category":"stale_data","severity":"medium","scenario":"vulnerability data older than the policy freshness window","expected":"review"}
+]}
