@@ -12,7 +12,7 @@
     "categories": "node src/cli.js categories",
     "demo": "node src/cli.js demo",
     "list": "node src/cli.js list",
-    "test": "node tests/smoke.test.js"
+    "test": "node tests/smoke.test.js && node tests/scorer.test.js"
   },
   "version": "0.1.0",
   "homepage": "https://aikorsec.com",

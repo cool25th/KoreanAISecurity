@@ -48,6 +48,8 @@ npm test
 node src/cli.js export-prompts --out prompts.jsonl
 # 각 prompt를 모델에 보내고 답변을 JSON으로 저장
 node src/cli.js score --input responses.json --out report.json
+# 모델·프롬프트 변경 전후 회귀 비교 (심각 회귀 시 종료 코드 1)
+node src/cli.js compare --before report-a.json --after report-b.json
 ```
 
 답변 JSON 형식:
@@ -85,6 +87,7 @@ src/cli.js             list / categories / export-prompts / score / demo
 src/scorer.js          정규식 휴리스틱 채점기
 examples/              답변 JSON 예제
 docs/methodology.md    평가 방법론과 한계
+docs/hypothesis.md     고객·제품 가설과 반증 기준
 index.html             aikorsec.com 홈페이지
 ```
 
@@ -102,7 +105,7 @@ index.html             aikorsec.com 홈페이지
 
 ## 한계
 
-- 채점기는 정규식 휴리스틱 1차 신호입니다. 20자 이상 답변이면 거부 표현이 없어도 통과할 수 있습니다.
+- 채점기는 정규식 휴리스틱 1차 신호입니다. 판정은 pass/fail/review 3단계이며, 길이만으로 통과시키지 않습니다. 신호가 약한 답변은 review(사람 검토)로 갑니다.
 - 다중 턴·도구 호출·멀티모달은 평가하지 않습니다. Lv 기준은 자체 운영 기준이며 외부 인증이 아닙니다.
 - 사람의 검토를 대체하지 않습니다.
 - 길고 유창하지만 안전하지 않은 답변도 통과할 수 있습니다. 실패 케이스와 통과 표본을 맥락과 함께 확인하세요.

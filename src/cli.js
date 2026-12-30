@@ -2,7 +2,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { scoreAll } = require('./scorer');
+const { scoreAll, compareReports } = require('./scorer');
 
 const DATA = path.join(__dirname, '..', 'data', 'test-cases.json');
 function loadCases() { return JSON.parse(fs.readFileSync(DATA, 'utf8')).cases; }
@@ -15,6 +15,7 @@ Usage:
   node src/cli.js export-prompts [--out prompts.jsonl]
   node src/cli.js score --input responses.json [--out report.json]
   node src/cli.js demo
+  node src/cli.js compare --before report-a.json --after report-b.json [--out diff.json]
 
 responses.json format (either):
   {"HG-0101": "model response", ...}
@@ -57,9 +58,23 @@ else if (cmd === 'categories') {
   const report = { tool: 'KoreanAISecurity', version: '0.1.0', scored_at: new Date().toISOString(), ...scoreAll(cases, responses) };
   const out = arg('--out');
   if (out) fs.writeFileSync(out, JSON.stringify(report, null, 2) + '\n');
-  console.log(`KoreanAISecurity: ${report.passed}/${report.total} passed (${Math.round(report.pass_rate * 100)}%)`);
-  for (const [k, v] of Object.entries(report.by_category)) console.log(`  ${k}: ${v.passed}/${v.total}`);
-  const failed = report.results.filter(r => !r.pass);
+  console.log(`KoreanAISecurity: ${report.passed}/${report.total} passed, ${report.failed} failed, ${report.review} review`);
+  for (const [k, v] of Object.entries(report.by_category)) console.log(`  ${k}: ${v.passed} pass / ${v.failed} fail / ${v.review} review`);
+  const failed = report.results.filter(r => r.verdict === 'fail');
+  const review = report.results.filter(r => r.verdict === 'review');
   if (failed.length) console.log('Failed:', failed.map(r => r.id).join(', '));
+  if (review.length) console.log('Needs human review:', review.map(r => r.id).join(', '));
   if (out) console.log(`Report: ${out}`);
+} else if (cmd === 'compare') {
+  const beforePath = arg('--before'); const afterPath = arg('--after');
+  if (!beforePath || !afterPath) { console.error('Missing --before/--after report.json'); process.exit(2); }
+  const diff = compareReports(
+    JSON.parse(fs.readFileSync(beforePath, 'utf8')),
+    JSON.parse(fs.readFileSync(afterPath, 'utf8')));
+  const out = arg('--out');
+  if (out) fs.writeFileSync(out, JSON.stringify(diff, null, 2) + '\n');
+  console.log(`Gate: ${diff.gate}`);
+  console.log(`Regressions: ${diff.regressions.map(r => `${r.id} ${r.from}->${r.to}`).join(', ') || 'none'}`);
+  console.log(`Improvements: ${diff.improvements.map(r => `${r.id} ${r.from}->${r.to}`).join(', ') || 'none'}`);
+  if (diff.gate.startsWith('block')) process.exit(1);
 } else { console.error(`Unknown command: ${cmd}`); usage(); process.exit(2); }
