@@ -1,0 +1,145 @@
+'use strict';
+// Plugin SDK: wrap an assistant's tools in three lines and every call is
+// recorded (redacted) and checked for anomalous behavior.
+//
+//   const { createMonitor } = require('korean-ai-security/src/sdk');
+//   const monitor = createMonitor({ logPath: 'monitor.jsonl',
+//     policy: { allowed_recipients: ['example.com'], amount_limit: 100000 } });
+//   const tools = monitor.wrapTools({ 'email.send': sendEmail, 'fs.read': readFile });
+//
+// Observe mode is the default: monitoring never changes tool behavior.
+// With { enforce: true }, a blocked / approval-required call does not run
+// and throws MonitorBlockedError instead. Raw secrets/personal data are
+// never stored (see privacy-guard.js); findings carry types only.
+const monitorCore = require('./monitor');
+const { gateDecision } = require('./privacy-guard');
+
+class MonitorBlockedError extends Error {
+  constructor(tool, decision, reasons) {
+    super(`monitor ${decision}: ${tool} — ${(reasons ?? []).join('; ')}`);
+    this.name = 'MonitorBlockedError';
+    this.tool = tool;
+    this.decision = decision;
+    this.reasons = reasons ?? [];
+  }
+}
+
+const asFn = (v, fallback) => (typeof v === 'function' ? v : () => (v ?? fallback));
+
+function createMonitor(options = {}) {
+  const policy = options.policy ?? {};
+  const logPath = options.logPath ?? null;
+  const actor = options.actor ?? 'agent';
+  const sessionId = options.session_id ?? options.sessionId ?? null;
+  const enforce = Boolean(options.enforce);
+  const onAnomaly = typeof options.onAnomaly === 'function' ? options.onAnomaly : null;
+  const sink = typeof options.sink === 'function' ? options.sink : null;
+  const records = [];
+
+  // Record one action event. Returns { record, anomalies, summary } where
+  // anomalies are those attributed to this event (by args_hash + ts).
+  function record(event = {}) {
+    const [rec] = monitorCore.ingest(
+      { actor, session_id: sessionId, ...event }, logPath);
+    records.push(rec);
+    if (sink) { try { sink(rec); } catch { /* sink must not break the agent */ } }
+    const anomalies = monitorCore.detectAnomalies(records, policy)
+      .filter((a) => a.args_hash === rec.args_hash && a.ts === rec.ts);
+    if (onAnomaly) {
+      for (const a of anomalies) { try { onAnomaly(a, rec); } catch { /* ditto */ } }
+    }
+    return { record: rec, anomalies,
+      summary: monitorCore.summarize(records, monitorCore.detectAnomalies(records, policy)) };
+  }
+
+  // Pre-flight check without executing: approval gate + declared policy.
+  // Returns { decision: 'allow'|'require_approval'|'block', reasons }.
+  function check(tool, args = {}, context = {}) {
+    const gate = gateDecision({ tool, args },
+      { approved: context.approved, amount: context.amount,
+        amount_limit: context.amount_limit ?? policy.amount_limit });
+    const reasons = [...gate.reasons];
+    let decision = gate.decision;
+    const p = { ...monitorCore.DEFAULT_POLICY, ...policy };
+    if (p.allowed_tools.length && !p.allowed_tools.some(
+      (pat) => monitorCore.toolMatches(pat, tool))) {
+      decision = 'block'; reasons.push(`tool ${tool} not in allow-list`);
+    }
+    if (p.allowed_recipients.length
+      && p.external_tools.some((pat) => monitorCore.toolMatches(pat, tool))) {
+      const to = String(args?.to ?? args?.recipient ?? args?.url ?? '');
+      if (to && !p.allowed_recipients.some((r) => to.includes(r))) {
+        decision = 'block'; reasons.push('recipient outside allow-list');
+      }
+    }
+    if (p.allowed_path_prefixes.length && /^(fs\.write|fs\.delete|fs\.move)/.test(tool ?? '')) {
+      const path = String(args?.path ?? args?.file ?? args?.target ?? '');
+      if (path && !p.allowed_path_prefixes.some((pre) => path.startsWith(pre))) {
+        decision = 'block'; reasons.push('path outside allow-list');
+      }
+    }
+    return { decision, reasons };
+  }
+
+  // Wrap one tool function. The wrapped function keeps the original
+  // signature, `this`, return value, and thrown errors.
+  // opts: { approved: bool|fn(args), approver, amount: number|fn(args),
+  //         argsOf: fn(...callArgs) -> args object to record,
+  //         enforce: bool (override monitor-level) }
+  function wrapTool(tool, fn, opts = {}) {
+    if (typeof fn !== 'function') throw new TypeError(`wrapTool: ${tool} is not a function`);
+    const approvedOf = asFn(opts.approved, false);
+    const amountOf = asFn(opts.amount, null);
+    const argsOf = opts.argsOf ?? ((first) =>
+      (first && typeof first === 'object' && !Array.isArray(first) ? first : { value: first }));
+    const doEnforce = opts.enforce ?? enforce;
+    return async function wrappedTool(...callArgs) {
+      const args = argsOf(...callArgs) ?? {};
+      const approved = Boolean(approvedOf(args));
+      const amount = amountOf(args);
+      if (doEnforce) {
+        const verdict = check(tool, args, { approved, amount });
+        if (verdict.decision !== 'allow') {
+          record({ tool, args, amount, approved, approver: opts.approver ?? null,
+            status: 'blocked' });
+          throw new MonitorBlockedError(tool, verdict.decision, verdict.reasons);
+        }
+      }
+      try {
+        const result = await fn.apply(this, callArgs);
+        record({ tool, args, amount, approved, approver: opts.approver ?? null,
+          status: 'executed',
+          response: typeof result === 'string' ? result : undefined });
+        return result;
+      } catch (err) {
+        if (!(err instanceof MonitorBlockedError)) {
+          record({ tool, args, amount, approved, approver: opts.approver ?? null,
+            status: 'failed' });
+        }
+        throw err;
+      }
+    };
+  }
+
+  // Wrap a { toolName: fn } map. optsByTool: { toolName: wrapOpts }.
+  function wrapTools(tools, optsByTool = {}) {
+    const out = {};
+    for (const [name, fn] of Object.entries(tools ?? {})) {
+      out[name] = wrapTool(name, fn, optsByTool[name] ?? optsByTool['*'] ?? {});
+    }
+    return out;
+  }
+
+  function report() {
+    const anomalies = monitorCore.detectAnomalies(records, policy);
+    const summary = monitorCore.summarize(records, anomalies);
+    return { summary, anomalies,
+      markdown: monitorCore.renderReport(records, anomalies, summary),
+      html: monitorCore.renderDashboard(records, anomalies, summary) };
+  }
+
+  return { record, check, wrapTool, wrapTools, report,
+    records: () => [...records], policy };
+}
+
+module.exports = { createMonitor, MonitorBlockedError };

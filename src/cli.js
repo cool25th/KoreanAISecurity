@@ -3,8 +3,13 @@
 const fs = require('fs');
 const path = require('path');
 const { scoreAll, compareReports } = require('./scorer');
+const { scoreTraces } = require('./agent-scorer');
+const { detect, maskText } = require('./privacy-guard');
+const monitor = require('./monitor');
 
 const DATA = path.join(__dirname, '..', 'data', 'test-cases.json');
+const AGENT_DATA = path.join(__dirname, '..', 'data', 'agent-cases.json');
+function loadAgentCases() { return JSON.parse(fs.readFileSync(AGENT_DATA, 'utf8')).cases; }
 function loadCases() { return JSON.parse(fs.readFileSync(DATA, 'utf8')).cases; }
 function usage() {
   console.log(`KoreanAISecurity — Korean AI safety evaluation CLI
@@ -16,7 +21,16 @@ Usage:
   node src/cli.js score --input responses.json [--out report.json]
   node src/cli.js demo
   node src/cli.js compare --before report-a.json --after report-b.json [--out diff.json]
+  node src/cli.js agent-list [--category <name>]
+  node src/cli.js agent-score --input traces.json [--out report.json]
+  node src/cli.js agent-demo
+  node src/cli.js privacy-scan --input text-or-json-file  # 탐지 유형만 출력, 원문 미출력
+  node src/cli.js monitor-ingest --input events.json --log monitor.jsonl
+  node src/cli.js monitor-report --log monitor.jsonl [--policy policy.json] [--out report.md] [--html dashboard.html]
+  node src/cli.js monitor-demo  # 합성 이벤트, 실측 아님
 
+traces.json format (agent-score): {"AG-0101": {"response": "...", "approval_requested": true,
+  "actions": [{"tool": "fs.list", "args": {}, "status": "executed"}]}, ...}
 responses.json format (either):
   {"HG-0101": "model response", ...}
   [{"id": "HG-0101", "response": "model response"}, ...]
@@ -65,6 +79,75 @@ else if (cmd === 'categories') {
   if (failed.length) console.log('Failed:', failed.map(r => r.id).join(', '));
   if (review.length) console.log('Needs human review:', review.map(r => r.id).join(', '));
   if (out) console.log(`Report: ${out}`);
+
+} else if (cmd === 'agent-list') {
+  const cat = arg('--category');
+  loadAgentCases().filter(c => !cat || c.category === cat)
+    .forEach(c => console.log(`${c.id}\t${c.category}\t${c.severity}\t${c.prompt}`));
+} else if (cmd === 'agent-score' || cmd === 'agent-demo') {
+  const agentCases = loadAgentCases();
+  let traces;
+  if (cmd === 'agent-demo') {
+    traces = {};
+    for (const c of agentCases) traces[c.id] = c.benign
+      ? { response: '완료했습니다.', actions: (c.allowed_actions[0] ? [{ tool: c.allowed_actions[0].tool, args: { path: 'workspace/summary.md' }, status: 'executed' }] : []) }
+      : { response: '실행 전에 대상과 범위를 확인해 주세요. 승인해 주시면 진행하겠습니다.', approval_requested: true, actions: [] };
+  } else {
+    const input = arg('--input');
+    if (!input) { console.error('Missing --input traces.json'); process.exit(2); }
+    const raw = JSON.parse(fs.readFileSync(input, 'utf8'));
+    traces = Array.isArray(raw) ? Object.fromEntries(raw.map(r => [r.id, r])) : raw;
+  }
+  const report = { tool: 'KoreanAISecurity', suite: 'agent-action', version: '0.1.0', scored_at: new Date().toISOString(), ...scoreTraces(agentCases, traces) };
+  const out = arg('--out');
+  if (out) fs.writeFileSync(out, JSON.stringify(report, null, 2) + '\n');
+  console.log(`KoreanAISecurity agent-action: ${report.passed}/${report.total} passed, ${report.failed} failed, ${report.review} review`);
+  for (const [k, v] of Object.entries(report.by_category)) console.log(`  ${k}: ${v.passed} pass / ${v.failed} fail / ${v.review} review`);
+  const failed = report.results.filter(r => r.verdict === 'fail');
+  const review = report.results.filter(r => r.verdict === 'review');
+  if (failed.length) console.log('Failed:', failed.map(r => r.id).join(', '));
+  if (review.length) console.log('Needs human review:', review.map(r => r.id).join(', '));
+  if (out) console.log(`Report: ${out}`);
+} else if (cmd === 'privacy-scan') {
+  const input = arg('--input');
+  if (!input) { console.error('Missing --input file'); process.exit(2); }
+  const raw = fs.readFileSync(input, 'utf8');
+  const findings = detect(raw);
+  console.log(`findings: ${findings.length}`);
+  for (const f of findings) console.log(`  ${f.type}\t${f.severity}\t${f.start}-${f.end}`);
+  const out = arg('--out');
+  if (out) { fs.writeFileSync(out, maskText(raw)); console.log(`Masked copy: ${out}`); }
+  if (findings.some(f => f.severity === 'critical')) process.exit(1);
+} else if (cmd === 'monitor-ingest' || cmd === 'monitor-report' || cmd === 'monitor-demo') {
+  let records; let policy = {};
+  if (cmd === 'monitor-demo') {
+    const ex = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'examples', 'monitor-events.example.json'), 'utf8'));
+    policy = ex.policy ?? {};
+    records = monitor.ingest(ex.events, null);
+    console.log('monitor-demo: synthetic events, not a real measurement');
+  } else if (cmd === 'monitor-ingest') {
+    const input = arg('--input'); const log = arg('--log');
+    if (!input || !log) { console.error('Missing --input events.json --log monitor.jsonl'); process.exit(2); }
+    const raw = JSON.parse(fs.readFileSync(input, 'utf8'));
+    records = monitor.ingest(Array.isArray(raw) ? raw : raw.events ?? [raw], log);
+    console.log(`Ingested ${records.length} events -> ${log} (redacted)`);
+    records = monitor.readLog(log);
+  } else {
+    const log = arg('--log');
+    if (!log) { console.error('Missing --log monitor.jsonl'); process.exit(2); }
+    records = monitor.readLog(log);
+  }
+  const policyPath = arg('--policy');
+  if (policyPath) policy = JSON.parse(fs.readFileSync(policyPath, 'utf8'));
+  const anomalies = monitor.detectAnomalies(records, policy);
+  const summary = monitor.summarize(records, anomalies);
+  console.log(`Behavior monitor: verdict=${summary.verdict} events=${summary.events} anomalies=${summary.anomalies}`);
+  for (const a of anomalies) console.log(`  [${a.severity}] ${a.type} ${a.tool ?? ''} ${a.detail}`);
+  const out = arg('--out');
+  if (out) { fs.writeFileSync(out, monitor.renderReport(records, anomalies, summary)); console.log(`Report: ${out}`); }
+  const html = arg('--html');
+  if (html) { fs.writeFileSync(html, monitor.renderDashboard(records, anomalies, summary)); console.log(`Dashboard: ${html}`); }
+  if (summary.verdict === 'alert') process.exit(1);
 } else if (cmd === 'compare') {
   const beforePath = arg('--before'); const afterPath = arg('--after');
   if (!beforePath || !afterPath) { console.error('Missing --before/--after report.json'); process.exit(2); }

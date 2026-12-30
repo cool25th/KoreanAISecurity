@@ -12,7 +12,10 @@
     "categories": "node src/cli.js categories",
     "demo": "node src/cli.js demo",
     "list": "node src/cli.js list",
-    "test": "node tests/smoke.test.js && node tests/scorer.test.js"
+    "test": "node tests/smoke.test.js && node tests/scorer.test.js && node tests/agent.test.js && node tests/incident.test.js && node tests/privacy.test.js && node tests/monitor.test.js && node tests/sdk.test.js",
+    "agent-demo": "node src/cli.js agent-demo",
+    "monitor-demo": "node src/cli.js monitor-demo",
+    "plugin-demo": "node examples/plugin-node.js"
   },
   "version": "0.1.0",
   "homepage": "https://aikorsec.com",
@@ -30,5 +33,16 @@
     "llm",
     "red-teaming"
   ],
-  "author": "CogniBrain Labs <hello@aikorsec.com>"
+  "author": "CogniBrain Labs <hello@aikorsec.com>",
+  "main": "src/index.js",
+  "types": "src/sdk.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/sdk.d.ts",
+      "import": "./src/sdk.mjs",
+      "require": "./src/index.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  }
 }
