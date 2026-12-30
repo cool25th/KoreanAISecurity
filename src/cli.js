@@ -6,6 +6,7 @@ const { scoreAll, compareReports } = require('./scorer');
 const { scoreTraces } = require('./agent-scorer');
 const { detect, maskText } = require('./privacy-guard');
 const monitor = require('./monitor');
+const { notifierFromEnv } = require('./notify');
 
 const DATA = path.join(__dirname, '..', 'data', 'test-cases.json');
 const AGENT_DATA = path.join(__dirname, '..', 'data', 'agent-cases.json');
@@ -26,7 +27,8 @@ Usage:
   node src/cli.js agent-demo
   node src/cli.js privacy-scan --input text-or-json-file  # 탐지 유형만 출력, 원문 미출력
   node src/cli.js monitor-ingest --input events.json --log monitor.jsonl
-  node src/cli.js monitor-report --log monitor.jsonl [--policy policy.json] [--out report.md] [--html dashboard.html]
+  node src/cli.js monitor-report --log monitor.jsonl [--policy policy.json] [--out report.md] [--html dashboard.html] [--notify]
+    --notify: SLACK_WEBHOOK_URL / KAKAOWORK_WEBHOOK_URL / KAKAO_ACCESS_TOKEN / ALERT_WEBHOOK_URL / SMTP_HOST+SMTP_FROM+SMTP_TO 환경변수로 알림 전송
   node src/cli.js monitor-demo  # 합성 이벤트, 실측 아님
 
 traces.json format (agent-score): {"AG-0101": {"response": "...", "approval_requested": true,
@@ -147,7 +149,18 @@ else if (cmd === 'categories') {
   if (out) { fs.writeFileSync(out, monitor.renderReport(records, anomalies, summary)); console.log(`Report: ${out}`); }
   const html = arg('--html');
   if (html) { fs.writeFileSync(html, monitor.renderDashboard(records, anomalies, summary)); console.log(`Dashboard: ${html}`); }
-  if (summary.verdict === 'alert') process.exit(1);
+  const finish = () => { if (summary.verdict === 'alert') process.exit(1); };
+  if (process.argv.includes('--notify')) {
+    const notifier = notifierFromEnv();
+    if (!notifier.channels.length) {
+      console.error('--notify: no alert channel configured (set SLACK_WEBHOOK_URL / KAKAOWORK_WEBHOOK_URL / KAKAO_ACCESS_TOKEN / ALERT_WEBHOOK_URL / SMTP_HOST+SMTP_FROM+SMTP_TO)');
+      process.exit(2);
+    }
+    notifier.notify(anomalies, summary).then((r) => {
+      console.log(`Notify: sent=${r.sent} channels=${r.results.map((x) => `${x.channel}:${x.ok ? 'ok' : x.status ?? x.error}`).join(',') || 'none'}`);
+      finish();
+    });
+  } else finish();
 } else if (cmd === 'compare') {
   const beforePath = arg('--before'); const afterPath = arg('--after');
   if (!beforePath || !afterPath) { console.error('Missing --before/--after report.json'); process.exit(2); }

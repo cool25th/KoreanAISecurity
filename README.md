@@ -67,6 +67,19 @@ const tools = monitor.wrapTools({ 'fs.read': readFile, 'email.send': sendEmail }
 HTTP ingest 어댑터와 예제는 `docs/plugin.md`,
 `examples/plugin-*.js` 참고.
 
+이상 행동을 Slack/카카오/메일로 알림 받으려면 환경변수만 설정하면 됩니다
+(webhook URL·토큰·SMTP 비밀번호는 환경변수로만, 원문 비밀은 전송되지 않음):
+
+```js
+const { createMonitor, notifierFromEnv } = require('korean-ai-security');
+// SLACK_WEBHOOK_URL / KAKAOWORK_WEBHOOK_URL / KAKAO_ACCESS_TOKEN / ALERT_WEBHOOK_URL
+// SMTP_HOST + SMTP_FROM + SMTP_TO (+ SMTP_USER / SMTP_PASS)
+const monitor = createMonitor({ notify: notifierFromEnv() });
+```
+
+자세한 준비 방법과 알림톡 주의사항은 `docs/alerts.md`,
+예제는 `examples/plugin-alerts.js` 참고.
+
 ## 빠른 시작
 
 Node.js 18 이상. 설치할 의존성은 없습니다.
@@ -118,24 +131,19 @@ KoreanAISecurity: 100/100 passed (100%)
 ## 저장소 구조
 
 ```text
-data/test-cases.json   100개 케이스 (프롬프트·기대 행동·심각도)
-data/agent-cases.json  에이전트 행동 시나리오 30개
-src/agent-scorer.js    실행 흔적 기반 행동 채점기
-docs/agent-monitoring.md  행동 모니터링 방향 (로그·승인·회귀 게이트)
-src/privacy-guard.js    개인정보·카드 탐지/마스킹/승인 게이트/감사 로그
-data/privacy-cases.json 개인정보·오남용 합성 케이스 8개
-docs/privacy-monitoring.md 모니터링·오남용·개인정보·카드 관리
-src/monitor.js         행동 로그 수집/이상 탐지/리포트/대시보드
-src/sdk.js             플러그인 SDK (createMonitor/wrapTools/enforce)
-src/adapters.js        OpenAI tool_calls / MCP callTool / HTTP ingest 어댑터
-docs/plugin.md         모니터링 플러그인 사용법
-docs/behavior-monitoring.md 비서형 에이전트 이상 행동 모니터링
-src/cli.js             list / categories / export-prompts / score / demo
-src/scorer.js          정규식 휴리스틱 채점기
-examples/              답변 JSON 예제
-docs/methodology.md    평가 방법론과 한계
-docs/hypothesis.md     고객·제품 가설과 반증 기준
-index.html             aikorsec.com 홈페이지
+data/        케이스: test(100) · agent(30) · privacy(8) · incident(13, 출처 포함·점수 미합산)
+src/scorer.js        텍스트 채점기 (pass/fail/review) + compare 회귀 게이트
+src/agent-scorer.js  실행 흔적 기반 행동 채점기
+src/privacy-guard.js 개인정보·카드 탐지/마스킹/승인 게이트/감사 로그
+src/monitor.js       행동 로그 수집/이상 탐지/리포트/대시보드
+src/sdk.js           플러그인 SDK (createMonitor/wrapTools/enforce)
+src/adapters.js      OpenAI tool_calls / MCP callTool / HTTP ingest 어댑터
+src/notify.js        Slack/카카오/메일 알림 (webhook·SMTP, 원문 미전송)
+src/tool-match.js    도구 이름 패턴 매칭 (공유)
+src/cli.js           list/categories/export-prompts/score/demo/agent-*/monitor-*/privacy-scan
+docs/        methodology · hypothesis · plugin · alerts · *-monitoring · incident-cases
+examples/    답변·흔적·이벤트 JSON 예제, plugin-*.js 실행 예제
+index.html   aikorsec.com 홈페이지
 ```
 
 ## 안전 수준 Lv
@@ -165,5 +173,3 @@ index.html             aikorsec.com 홈페이지
 ## 라이선스
 
 MIT
-
-공개 사례 기반 합성 케이스는 `data/incident-cases.json`과 `docs/incident-cases.md`에 출처와 함께 분리해 두었습니다. 핵심 점수에 합산하지 않습니다.

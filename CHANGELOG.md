@@ -1,6 +1,15 @@
 # Changelog
 
 ## Unreleased
+- 코드·홈페이지 정리: 도구 패턴 매칭 공유 모듈(`src/tool-match.js`)로 중복 제거,
+  README 구조·package.json 정합성, 홈페이지 중복 카드 제거·알림 채널 안내 추가.
+- 공개 사례·연구 기반 합성 케이스 13건과 출처 문서(`data/incident-cases.json`,
+  `docs/incident-cases.md`, 핵심 점수 미합산).
+- 모니터링 알림 연동: Slack/카카오워크 인커밍 웹훅, 카카오톡 나에게
+  보내기, 범용 JSON 웹훅(알림톡 중계용), SMTP 메일 (`src/notify.js`),
+  `createMonitor({ notify })` 자동 알림·쿨다운 중복 억제·심각도 필터,
+  `monitor-report --notify` CLI, `docs/alerts.md`, 예제·테스트.
+  webhook/토큰/SMTP 비밀번호는 환경변수로만, 원문 비밀·개인정보는 전송되지 않음.
 - 모니터링 플러그인 SDK: `createMonitor`/`wrapTool(s)` 관찰·enforce 모드,
   OpenAI 스타일 tool_calls·MCP 스타일 callTool·HTTP ingest 어댑터,
   ESM/타입 정의, 실행 예제 3종(`examples/plugin-*.js`), `docs/plugin.md`, 테스트
@@ -18,5 +27,3 @@
 - 10개 범주 100개 한국어 케이스
 - 의존성 없는 채점 CLI (list, categories, export-prompts, score, demo)
 - 홈페이지 aikorsec.com
-
-- 공개 사례·연구 기반 합성 케이스 13건과 출처 문서 추가

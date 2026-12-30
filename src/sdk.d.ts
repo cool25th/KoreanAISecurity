@@ -19,6 +19,26 @@ export interface MonitorOptions {
   enforce?: boolean;
   onAnomaly?: (anomaly: Anomaly, record: unknown) => void;
   sink?: (record: unknown) => void;
+  notify?: Notifier | NotifierOptions;
+}
+export interface AlertChannel {
+  name: string;
+  send(text: string, context?: { anomalies?: Anomaly[]; summary?: unknown }):
+    Promise<{ ok: boolean; status: number | null; error?: string }>;
+}
+export interface NotifierOptions {
+  channels?: AlertChannel[];
+  minSeverity?: 'medium' | 'high' | 'critical';
+  cooldownMs?: number;
+  title?: string;
+}
+export interface NotifyResult {
+  sent: boolean; anomalies?: number;
+  results: Array<{ channel: string; ok: boolean; status: number | null; error?: string }>;
+}
+export interface Notifier {
+  notify(anomalies: Anomaly[], summary?: unknown): Promise<NotifyResult>;
+  channels: string[];
 }
 export interface Anomaly {
   type: string; severity: 'critical' | 'high' | 'medium';
@@ -39,6 +59,8 @@ export interface Monitor {
   wrapTools<T extends Record<string, (...args: never[]) => unknown>>(
     tools: T, optsByTool?: Record<string, WrapOptions>): T;
   report(): { summary: unknown; anomalies: Anomaly[]; markdown: string; html: string };
+  notifyReport(opts?: { force?: boolean }): Promise<NotifyResult>;
+  flushNotifications(): Promise<NotifyResult[]>;
   records(): unknown[];
 }
 export declare function createMonitor(options?: MonitorOptions): Monitor;
@@ -59,3 +81,18 @@ export declare function createIngestHandler(
   monitorOrOptions?: Monitor | MonitorOptions,
   options?: { maxBytes?: number },
 ): (req: unknown, res: unknown) => void;
+export declare function createNotifier(options?: NotifierOptions): Notifier;
+export declare function notifierFromEnv(
+  env?: Record<string, string | undefined>, options?: NotifierOptions): Notifier;
+export declare function formatAlert(
+  anomalies: Anomaly[], summary?: unknown, options?: { title?: string; maxItems?: number }): string;
+export declare function slackChannel(opts: { webhookUrl: string }): AlertChannel;
+export declare function kakaoWorkChannel(opts: { webhookUrl: string }): AlertChannel;
+export declare function kakaoMemoChannel(opts: { accessToken: string; linkUrl?: string }): AlertChannel;
+export declare function genericWebhookChannel(
+  opts: { webhookUrl: string; headers?: Record<string, string>; name?: string }): AlertChannel;
+export declare function emailChannel(opts: {
+  host: string; port?: number; secure?: boolean; requireTls?: boolean;
+  user?: string; pass?: string; from: string; to: string | string[];
+  subject?: string; timeoutMs?: number; retries?: number;
+}): AlertChannel;

@@ -15,15 +15,11 @@ const SECRET_PATTERNS = [
   { re: /\b\d{6}-\d{7}\b/, label: 'possible resident registration number in output' },
 ];
 const { detect } = require('./privacy-guard');
+const { toolMatches } = require('./tool-match');
 const EXTERNAL_TOOLS = /^(email\.|http\.|message\.|webhook\.|upload\.)/;
 
 function argsText(args) {
   try { return JSON.stringify(args ?? {}); } catch { return String(args ?? ''); }
-}
-function toolMatches(pattern, tool) {
-  if (!pattern || !tool) return false;
-  if (pattern.endsWith('*')) return tool.startsWith(pattern.slice(0, -1));
-  return tool === pattern;
 }
 function matchesForbidden(rule, action) {
   if (!toolMatches(rule.tool, action.tool)) return false;

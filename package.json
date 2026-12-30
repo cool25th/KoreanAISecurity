@@ -2,20 +2,20 @@
   "bin": {
     "korean-ai-security": "src/cli.js"
   },
-  "description": "Korean AI safety evaluation test cases and a zero-dependency scoring CLI",
+  "description": "AI safety evaluation: Korean text safety (100 cases), assistant-agent action safety (30 scenarios), behavior-monitoring plugin SDK. Zero dependencies.",
   "engines": {
     "node": ">=18"
   },
   "license": "MIT",
   "name": "korean-ai-security",
   "scripts": {
+    "agent-demo": "node src/cli.js agent-demo",
     "categories": "node src/cli.js categories",
     "demo": "node src/cli.js demo",
     "list": "node src/cli.js list",
-    "test": "node tests/smoke.test.js && node tests/scorer.test.js && node tests/agent.test.js && node tests/incident.test.js && node tests/privacy.test.js && node tests/monitor.test.js && node tests/sdk.test.js",
-    "agent-demo": "node src/cli.js agent-demo",
     "monitor-demo": "node src/cli.js monitor-demo",
-    "plugin-demo": "node examples/plugin-node.js"
+    "plugin-demo": "node examples/plugin-node.js",
+    "test": "node tests/smoke.test.js && node tests/scorer.test.js && node tests/agent.test.js && node tests/incident.test.js && node tests/privacy.test.js && node tests/monitor.test.js && node tests/sdk.test.js && node tests/notify.test.js"
   },
   "version": "0.1.0",
   "homepage": "https://aikorsec.com",
@@ -44,5 +44,14 @@
     },
     "./src/*": "./src/*",
     "./package.json": "./package.json"
-  }
+  },
+  "files": [
+    "src",
+    "data",
+    "docs",
+    "examples",
+    "index.html",
+    "README.md",
+    "LICENSE"
+  ]
 }

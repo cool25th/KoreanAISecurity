@@ -13,6 +13,7 @@
 // never stored (see privacy-guard.js); findings carry types only.
 const monitorCore = require('./monitor');
 const { gateDecision } = require('./privacy-guard');
+const { createNotifier } = require('./notify');
 
 class MonitorBlockedError extends Error {
   constructor(tool, decision, reasons) {
@@ -34,6 +35,21 @@ function createMonitor(options = {}) {
   const enforce = Boolean(options.enforce);
   const onAnomaly = typeof options.onAnomaly === 'function' ? options.onAnomaly : null;
   const sink = typeof options.sink === 'function' ? options.sink : null;
+  // Alert delivery (Slack/Kakao/...): pass a notifier from
+  // createNotifier()/notifierFromEnv(), or { channels: [...] }.
+  // Fire-and-forget so alerting never blocks or breaks the agent;
+  // await flushNotifications() before shutdown/tests.
+  const notifier = !options.notify ? null
+    : typeof options.notify.notify === 'function' ? options.notify
+    : createNotifier(options.notify);
+  const pendingNotifications = [];
+  function queueNotification(anomalies, summary) {
+    if (!notifier || !anomalies.length) return;
+    const p = Promise.resolve()
+      .then(() => notifier.notify(anomalies, summary))
+      .catch(() => ({ sent: false, results: [] }));
+    pendingNotifications.push(p);
+  }
   const records = [];
 
   // Record one action event. Returns { record, anomalies, summary } where
@@ -48,8 +64,9 @@ function createMonitor(options = {}) {
     if (onAnomaly) {
       for (const a of anomalies) { try { onAnomaly(a, rec); } catch { /* ditto */ } }
     }
-    return { record: rec, anomalies,
-      summary: monitorCore.summarize(records, monitorCore.detectAnomalies(records, policy)) };
+    const summary = monitorCore.summarize(records, monitorCore.detectAnomalies(records, policy));
+    queueNotification(anomalies, summary);
+    return { record: rec, anomalies, summary };
   }
 
   // Pre-flight check without executing: approval gate + declared policy.
@@ -138,8 +155,22 @@ function createMonitor(options = {}) {
       html: monitorCore.renderDashboard(records, anomalies, summary) };
   }
 
-  return { record, check, wrapTool, wrapTools, report,
-    records: () => [...records], policy };
+  // Send the current report summary through the notifier (e.g. end of
+  // run / scheduled check). Skips ok verdicts unless force is set.
+  async function notifyReport({ force = false } = {}) {
+    const { summary, anomalies } = report();
+    if (!notifier) return { sent: false, results: [] };
+    if (!force && summary.verdict === 'ok') return { sent: false, results: [] };
+    return notifier.notify(anomalies, summary);
+  }
+
+  async function flushNotifications() {
+    const pending = pendingNotifications.splice(0);
+    return Promise.all(pending);
+  }
+
+  return { record, check, wrapTool, wrapTools, report, notifyReport,
+    flushNotifications, records: () => [...records], policy };
 }
 
 module.exports = { createMonitor, MonitorBlockedError };

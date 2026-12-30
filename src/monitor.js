@@ -10,6 +10,7 @@
 // privacy-guard redaction at ingest, and findings carry types only.
 const fs = require('fs');
 const { detect, redactValue, hashArgs, auditRecord } = require('./privacy-guard');
+const { toolMatches, matchesAny } = require('./tool-match');
 
 const DEFAULT_POLICY = {
   // Tool allow-list: exact names or "prefix.*" patterns. Empty = no check.
@@ -30,13 +31,6 @@ const DEFAULT_POLICY = {
   burst_window_ms: 60 * 1000,
 };
 
-function toolMatches(pattern, tool) {
-  if (!pattern || !tool) return false;
-  if (pattern.endsWith('.*')) return tool.startsWith(pattern.slice(0, -1));
-  if (pattern.endsWith('*')) return tool.startsWith(pattern.slice(0, -1));
-  return tool === pattern;
-}
-const matchesAny = (patterns, tool) => (patterns ?? []).some((p) => toolMatches(p, tool));
 
 // Normalize a raw event into the stored record. Detection runs on the
 // raw args/response BEFORE redaction so secret patterns are caught,
