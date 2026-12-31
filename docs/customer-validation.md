@@ -46,3 +46,5 @@ node src/cli.js compare --before report-a.json --after report-b.json
   회귀 게이트와 승인 기록의 반복 사용을 판다.
 - 계약·청구가 필요해지는 시점이 개인사업자 등록 완료의 마감이다.
   법인 설립은 투자·채용 시점에 맞춰 별도로 결정한다.
+
+기록과 숫자 파생은 `docs/evidence-production.md`의 파이프라인을 쓴다. 원장 숫자는 손으로 고치지 않는다.

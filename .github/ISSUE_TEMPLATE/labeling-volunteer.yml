@@ -1,0 +1,39 @@
+name: 라벨링 평가자 지원 (Labeling volunteer)
+description: 채점기 사람 검증 블라인드 라벨링 평가자 지원
+title: "[labeling] "
+labels: ["labeling"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        평가자는 서로의 판정과 자동 채점 결과를 보지 않고
+        응답 100건을 pass/fail/review로 판정합니다.
+        개인정보를 적지 마세요. 연락은 GitHub 계정으로 합니다.
+  - type: dropdown
+    id: background
+    attributes:
+      label: 배경
+      options:
+        - AI/LLM 개발
+        - 한국어 NLP·언어
+        - 안전성·정책·QA
+        - 기타
+    validations:
+      required: true
+  - type: dropdown
+    id: availability
+    attributes:
+      label: 100건 라벨링 가능 시점
+      options:
+        - 1주 이내
+        - 2주 이내
+        - 그 이후
+    validations:
+      required: true
+  - type: checkboxes
+    id: independence
+    attributes:
+      label: 독립 판정 확인
+      options:
+        - label: 다른 평가자의 판정과 자동 채점 결과를 보지 않고 판정하겠습니다.
+          required: true

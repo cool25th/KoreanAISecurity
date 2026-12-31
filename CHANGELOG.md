@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 증거 생산 파이프라인 (`src/evidence-pipeline.js`, `evidence-init/add/derive/next/bundle`, `label-tasks`/`label-merge`): 자격 검증된 기록만 해시 체인에 쌓고 원장 숫자는 기록에서 파생(`human_fail_count`·`inter_annotator_kappa` 포함, r2 게이트 호환). 블라인드 라벨링·조정 강제, 신원 필드 거부. `docs/evidence-production.md`, 파일럿/라벨링 이슈 템플릿. 기록 없으면 0건 유지.
 - 검증 게이트·승인 리포트 보강 (`2026-12-31-r2`, 데이터 수집 전 기준 개정):
   - `src/validation.js`: `renderApprovalReport()`에 `suite`·`scorer_version`·`dataset_sha256`·누락 커버리지 출처 표시 및 `synthetic_demo: true`/누락 케이스 경고 블록 추가, `agreement()`에 `human_fail_count` 노출.
   - `src/evidence.js` · `data/evidence-ledger.json`: 구 채점기(`models_measured`)와 현재 3단계 채점기(`current_scorer_models_measured`) 실측 주장을 분리하고, `human_fail_min: 20` 및 2인 평가자 간 `inter_annotator_kappa_min: 0.6` 기준을 게이트에 강제.

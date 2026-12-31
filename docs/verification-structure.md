@@ -54,3 +54,5 @@ node src/cli.js evidence --out evidence.md
 실측 결과뿐이고, 고객 확인·재실행·유료·채점 검증 주장은 게이트에 막혀 있다.
 이 상태 자체가 약점의 고백이 아니라, 다음 측정이 무엇인지와
 언제 방향을 바꿀지가 정해져 있다는 뜻이다.
+
+증거를 실제로 만드는 순서와 도구는 `docs/evidence-production.md`.

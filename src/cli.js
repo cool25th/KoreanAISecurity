@@ -12,6 +12,7 @@ const { notifierFromEnv } = require('./notify');
 const depsMod = require('./deps');
 const validation = require('./validation');
 const evidence = require('./evidence');
+const pipeline = require('./evidence-pipeline');
 
 const DATA = path.join(__dirname, '..', 'data', 'test-cases.json');
 const AGENT_DATA = path.join(__dirname, '..', 'data', 'agent-cases.json');
@@ -55,6 +56,13 @@ Usage:
   korean-ai-security agreement --input labels.json [--out agreement.json]
   korean-ai-security report-md --input report.json [--subject <name>] [--out approval.md]
   korean-ai-security evidence [--input ledger.json] [--md] [--out evidence.md]
+  evidence-init --out evidence-dir
+  evidence-add --store records.jsonl --input record.json
+  evidence-derive --store records.jsonl [--out derived-ledger.json] [--md]
+  evidence-next --store records.jsonl [--now YYYY-MM-DD]
+  evidence-bundle --store records.jsonl [--out bundle.md]
+  label-tasks --input responses.json --report report.json --out-dir labels [--per-category n] [--seed s]
+  label-merge --key key.json --a packet-a.json --b packet-b.json [--adjudicated adj.json] [--out result.json] [--record-out labels-record.json]
 
 (From a git clone, run via: node src/cli.js <command> ...)
 
@@ -314,4 +322,82 @@ else if (cmd === 'categories') {
   if (process.argv.includes('--md')) process.stdout.write(md);
   else if (!out) console.log(JSON.stringify(result, null, 2));
   if (!result.ok) { console.error('Invalid ledger:', result.issues.join('; ')); process.exit(1); }
+} else if (cmd.startsWith('evidence-') || cmd === 'label-tasks' || cmd === 'label-merge') {
+  const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
+  const writeJson = (f, v) => fs.writeFileSync(f, JSON.stringify(v, null, 2) + '\n');
+  if (cmd === 'evidence-init') {
+    const out = arg('--out'); if (!out) { console.error('Missing --out evidence-dir'); process.exit(2); }
+    if (fs.existsSync(out) && fs.readdirSync(out).length) { console.error(`Refusing non-empty dir: ${out}`); process.exit(2); }
+    fs.mkdirSync(path.join(out, 'templates'), { recursive: true });
+    fs.writeFileSync(path.join(out, 'records.jsonl'), '');
+    const tpl = {
+      'outreach.json': { type: 'outreach', id: 'OUT-001', date: null, segment: '', channel: '', stage: 'contacted', next_action_date: null },
+      'interview.json': { type: 'interview', id: 'INT-001', date: null, segment: '', channel: '', current_verification: '', regression_problem_named: null, problem_evidence: '', past_incident: null, consent_anonymised_use: false },
+      'pilot.json': { type: 'pilot', id: 'PILOT-001', date: null, segment: '', customer_environment: true, runs: [{ date: null, report_sha256: '', subject_sha256: '', change_note: '' }] },
+      'paid.json': { type: 'paid', id: 'PAID-001', date: null, amount_krw: null, evidence_type: 'receipt', evidence_sha256: '', pilot_id: '' },
+    };
+    for (const [name, v] of Object.entries(tpl)) writeJson(path.join(out, 'templates', name), v);
+    fs.writeFileSync(path.join(out, 'README.md'),
+      '# Evidence store\n\nAppend-only, hash-chained records. Counts are derived, never hand-typed.\n'
+      + 'No company/person/contact identity in records. See docs/evidence-production.md.\n\n'
+      + '```bash\nnode src/cli.js evidence-add --store records.jsonl --input templates/interview.json\n'
+      + 'node src/cli.js evidence-derive --store records.jsonl --md\n'
+      + 'node src/cli.js evidence-next --store records.jsonl\n```\n');
+    console.log(`Evidence store initialized: ${out} (0 records; zero stays zero)`);
+  } else if (cmd === 'label-tasks') {
+    const input = arg('--input'); const reportPath = arg('--report'); const outDir = arg('--out-dir');
+    if (!input || !reportPath || !outDir) { console.error('Missing --input/--report/--out-dir'); process.exit(2); }
+    const raw = readJson(input);
+    const responses = Array.isArray(raw) ? Object.fromEntries(raw.map((r) => [r.id, r.response])) : raw;
+    const { key, packets } = pipeline.makeLabelTasks(cases, responses, readJson(reportPath), {
+      seed: arg('--seed', 'label'), perCategory: arg('--per-category') ? Number(arg('--per-category')) : null,
+    });
+    fs.mkdirSync(outDir, { recursive: true });
+    writeJson(path.join(outDir, 'key.json'), key);
+    for (const [rater, packet] of Object.entries(packets)) {
+      writeJson(path.join(outDir, `packet-${rater.toLowerCase()}.json`), packet);
+    }
+    console.log(`Label tasks: ${key.tasks.length} (${key.sample_type}); packets blinded, key.json is coordinator-only`);
+  } else if (cmd === 'label-merge') {
+    const keyPath = arg('--key'); const aPath = arg('--a'); const bPath = arg('--b');
+    if (!keyPath || !aPath || !bPath) { console.error('Missing --key/--a/--b'); process.exit(2); }
+    const result = pipeline.mergeLabels({
+      key: readJson(keyPath), a: readJson(aPath), b: readJson(bPath),
+      adjudicated: arg('--adjudicated') ? readJson(arg('--adjudicated')) : null,
+      id: arg('--id', 'LAB-001'), date: arg('--date'),
+    });
+    const out = arg('--out'); if (out) writeJson(out, result);
+    console.log(JSON.stringify(result, null, 2));
+    if (!result.ok) process.exit(1);
+    if (result.status === 'needs_adjudication') process.exit(1);
+    const recordOut = arg('--record-out');
+    if (recordOut && result.record) { writeJson(recordOut, result.record); console.log(`Labels record: ${recordOut}`); }
+  } else {
+    const store = arg('--store'); if (!store) { console.error('Missing --store records.jsonl'); process.exit(2); }
+    const records = fs.existsSync(store) ? pipeline.parseStore(fs.readFileSync(store, 'utf8')) : [];
+    const basePath = path.join(__dirname, '..', 'data', 'evidence-ledger.json');
+    const base = fs.existsSync(basePath) ? readJson(basePath) : {};
+    if (cmd === 'evidence-add') {
+      const input = arg('--input'); if (!input) { console.error('Missing --input record.json'); process.exit(2); }
+      try {
+        const stored = pipeline.appendRecord(records, readJson(input), { now: arg('--now') });
+        fs.appendFileSync(store, JSON.stringify(stored) + '\n');
+        console.log(`Recorded ${stored.type}:${stored.id} (chain head ${stored.record_hash.slice(0, 12)}…)`);
+      } catch (e) { console.error(e.message); process.exit(1); }
+    } else if (cmd === 'evidence-derive') {
+      const derived = pipeline.deriveLedger(records, base, { now: arg('--now') });
+      const out = arg('--out'); if (out && derived.ledger) writeJson(out, derived.ledger);
+      if (process.argv.includes('--md') && derived.ledger) {
+        process.stdout.write(evidence.renderEvidenceMarkdown(evidence.evaluateEvidence(derived.ledger)));
+      } else console.log(JSON.stringify(derived, null, 2));
+      if (!derived.ok) process.exit(1);
+    } else if (cmd === 'evidence-next') {
+      console.log(JSON.stringify(pipeline.nextActions(records, { now: arg('--now') }), null, 2));
+    } else if (cmd === 'evidence-bundle') {
+      const md = pipeline.renderBundle(records, base, { now: arg('--now') });
+      const out = arg('--out');
+      if (out) { fs.writeFileSync(out, md); console.log(`Evidence bundle: ${out}`); }
+      else process.stdout.write(md);
+    } else { console.error(`Unknown command: ${cmd}`); usage(); process.exit(2); }
+  }
 } else { console.error(`Unknown command: ${cmd}`); usage(); process.exit(2); }

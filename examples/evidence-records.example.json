@@ -1,0 +1,7 @@
+{
+  "note": "Template shapes only. These are NOT records and count as nothing. Fill real values after a real interview/pilot/payment, then evidence-add validates them. Identity fields are rejected.",
+  "outreach": { "type": "outreach", "id": "OUT-001", "date": null, "segment": "", "channel": "", "stage": "contacted", "next_action_date": null },
+  "interview": { "type": "interview", "id": "INT-001", "date": null, "segment": "", "channel": "", "current_verification": "", "regression_problem_named": null, "problem_evidence": "", "past_incident": null, "consent_anonymised_use": false },
+  "pilot": { "type": "pilot", "id": "PILOT-001", "date": null, "segment": "", "customer_environment": true, "runs": [{ "date": null, "report_sha256": "", "subject_sha256": "", "change_note": "" }] },
+  "paid": { "type": "paid", "id": "PAID-001", "date": null, "amount_krw": null, "evidence_type": "receipt", "evidence_sha256": "", "pilot_id": "" }
+}
