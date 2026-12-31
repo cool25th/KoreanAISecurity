@@ -11,6 +11,7 @@ const monitor = require('./monitor');
 const { notifierFromEnv } = require('./notify');
 const depsMod = require('./deps');
 const validation = require('./validation');
+const evidence = require('./evidence');
 
 const DATA = path.join(__dirname, '..', 'data', 'test-cases.json');
 const AGENT_DATA = path.join(__dirname, '..', 'data', 'agent-cases.json');
@@ -53,6 +54,7 @@ Usage:
   korean-ai-security split [--seed <s>] [--holdout-ratio 0.3] [--out split.json]
   korean-ai-security agreement --input labels.json [--out agreement.json]
   korean-ai-security report-md --input report.json [--subject <name>] [--out approval.md]
+  korean-ai-security evidence [--input ledger.json] [--md] [--out evidence.md]
 
 (From a git clone, run via: node src/cli.js <command> ...)
 
@@ -303,4 +305,13 @@ else if (cmd === 'categories') {
   const out = arg('--out');
   if (out) { fs.writeFileSync(out, md); console.log(`Approval report: ${out}`); }
   else process.stdout.write(md);
+} else if (cmd === 'evidence') {
+  const input = arg('--input') || path.join(__dirname, '..', 'data', 'evidence-ledger.json');
+  const result = evidence.evaluateEvidence(JSON.parse(fs.readFileSync(input, 'utf8')));
+  const out = arg('--out');
+  const md = evidence.renderEvidenceMarkdown(result);
+  if (out) { fs.writeFileSync(out, md); console.log(`Evidence ledger: ${out}`); }
+  if (process.argv.includes('--md')) process.stdout.write(md);
+  else if (!out) console.log(JSON.stringify(result, null, 2));
+  if (!result.ok) { console.error('Invalid ledger:', result.issues.join('; ')); process.exit(1); }
 } else { console.error(`Unknown command: ${cmd}`); usage(); process.exit(2); }
