@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **무의존 MCP stdio 투명 래퍼 (`mcp-wrap`) & 긴급 정지(Kill Switch)** (`src/mcp-wrap.js`, `src/sdk.js`, `docs/mcp-wrap.md`, `tests/mcp-wrap.test.js`):
+  - **코드 수정 없는 MCP 1줄 감싸기 (`korean-ai-security mcp-wrap ... -- <cmd>`)**: Claude Desktop·Cursor 등 기존 stdio MCP 서버와 클라이언트 사이에 투명 프록시로 배치해 모든 `tools/call` 인자·응답의 시크릿·PII 마스킹, 해시/HMAC 감사 로그, `--enforce` 정책 차단(JSON-RPC `-32001`), `--halt-on-critical` 자동 정지, `--kill-file` 파일 기반 즉시 차단을 제공. newline 및 `Content-Length` 프레임(멀티바이트 UTF-8 분할 포함) 모두 지원하며 `stdout` 프로토콜 청결 유지(`stderr` 진단 분리). 17번째 오프라인 E2E 테스트 스위트(`tests/mcp-wrap.test.js`, 42개 검증) 및 패키지 타르볼 검증 추가.
+  - **SDK Emergency Kill Switch (`src/sdk.js`)**: `monitor.halt()` / `resume()` / `isHalted()` / `haltOnCritical: true` 추가 및 `monitor.kill_switch` 이벤트 해시 체인 기록.
+  - **정책·운영·피드백 문서화**: `docs/enterprise-architecture.md` §5(2026 금융보안원 AI·에이전트·SaaS·클라우드 정책 매핑 및 범위 외 경계), `docs/gov-program-fit.md`(모두의 창업·모두의 AI·초기창업패키지 정합성), `.github/ISSUE_TEMPLATE/feedback-3q.yml`(3문항 개발자 피드백 폼), `index.html` AffectUI 기반 요약 카드 및 인터랙티브 Kill Switch/3단계 판정 라이브 시뮬레이터 반영.
 - 엔터프라이즈 감사·운영 보안·CI/CD 표준화 (`docs/enterprise-architecture.md`, `SECURITY.md`, `tests/enterprise.test.js`):
   - **변조 탐지 감사 체인 (`src/monitor.js`, `src/sdk.js`, `monitor-verify` CLI)**: `monitor.jsonl` 전 레코드에 단조 `seq`, `prev_hash`, canonical SHA-256 `record_hash`, 선택적 HMAC-SHA256(`--hmac-env`, 상수시간 검증) 기록. 행 수정·삭제·순서 변경·JSON 손상·미체인 레거시 레코드 탐지.
   - **Fail-Closed 정책 & CLI 종료 코드 계약**: `validatePolicy()`로 정책 키 오타·타입 오류·음수 한도·루트 경로(`"/"`) 허용 거부(SDK `TypeError`, CLI exit `2`). CLI 오류를 `0`(통과/정상)·`1`(보안/정책/회귀/변조 차단)·`2`(인자·파일·스키마·미지원 lockfile 오류)로 분리.

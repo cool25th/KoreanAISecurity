@@ -1,0 +1,43 @@
+name: "3문항 사용 피드백 / 짧은 인터뷰 신청"
+description: "AI 에이전트·MCP 안전성 점검에서 겪는 문제나 mcp-wrap 사용 후기를 3문항으로 가볍게 남겨주세요."
+title: "[Feedback] "
+labels: ["feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        안녕하세요. KoreanAISecurity는 실제 개발·운영 현장의 문제를 기반으로 도구를 다듬고 있습니다.
+        아래 3가지 질문에 짧게 답해주시면 큰 도움이 됩니다.
+
+        **주의:** 회사명, 실명, API 키, 실제 고객 데이터나 민감정보는 절대 적지 말아주세요.
+  - type: textarea
+    id: usage
+    attributes:
+      label: "1. 현재 AI 모델이나 MCP/에이전트를 어떤 업무에 쓰고 계신가요?"
+      description: "예: 사내 문서 검색 챗봇, Cursor/Claude Desktop으로 로컬 개발 자동화, CS 초안 생성 등"
+      placeholder: "사용 중인 환경과 도구 종류를 간단히 적어주세요."
+    validations:
+      required: true
+  - type: textarea
+    id: pain
+    attributes:
+      label: "2. 운영하거나 테스트하면서 가장 불안했거나 실제로 겪은 오작동·유출 상황은 무엇인가요?"
+      description: "예: 프롬프트 수정 후 이전 방어가 깨짐, 에이전트가 의도치 않은 파일/외부 도구 호출, 로그에 개인정보·API 키가 남음 등"
+      placeholder: "가장 신경 쓰이는 위험이나 현재 점검 방식을 적어주세요."
+    validations:
+      required: true
+  - type: textarea
+    id: tool_feedback
+    attributes:
+      label: "3. mcp-wrap이나 CLI를 써보셨다면 어떤 점이 불편했거나 부족했나요?"
+      description: "아직 안 써보셨다면 '어떤 기능이 있으면 써볼 것 같다'로 적어주셔도 좋습니다."
+      placeholder: "오탐, 설정 불편, 빠져 있는 도구/프레임워크 연동 등"
+    validations:
+      required: false
+  - type: checkboxes
+    id: interview
+    attributes:
+      label: "선택: 15분 짧은 화상/텍스트 의견 교환"
+      options:
+        - label: "15분 정도 현장 이야기를 나눌 의향이 있습니다 (원하실 경우 GitHub 댓글이나 hello@aikorsec.com으로 편한 시간대만 알려주세요)."
+          required: false

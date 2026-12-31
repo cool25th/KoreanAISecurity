@@ -14,6 +14,8 @@ export const {
   SARIF_SCHEMA, toSarif, toJunitXml,
   createMonitor, MonitorBlockedError,
   createOpenAIToolHandler, wrapCallTool, createIngestHandler, parseArgs,
+  createJsonRpcParser, formatJsonRpcMessage, extractMcpResponseText,
+  createMcpStdioBridge, runMcpWrap,
   createNotifier, notifierFromEnv, slackChannel, kakaoWorkChannel,
   kakaoMemoChannel, genericWebhookChannel, emailChannel, formatAlert,
   DEFAULT_POLICY, GENESIS_HASH, validatePolicy, computeRecordHash,

@@ -44,6 +44,9 @@ function createMonitor(options = {}) {
   const actor = options.actor ?? 'agent';
   const sessionId = options.session_id ?? options.sessionId ?? null;
   const enforce = Boolean(options.enforce);
+  const haltOnCritical = Boolean(options.haltOnCritical);
+  let halted = false;
+  let haltReason = null;
   const onAnomaly = typeof options.onAnomaly === 'function' ? options.onAnomaly : null;
   const sink = typeof options.sink === 'function' ? options.sink : null;
   // Alert delivery (Slack/Kakao/...): pass a notifier from
@@ -89,7 +92,44 @@ function createMonitor(options = {}) {
     }
     const summary = monitorCore.summarize(records, allAnomalies);
     queueNotification(anomalies, summary);
+    if (haltOnCritical && !halted && anomalies.some((a) => a.severity === 'critical')) {
+      const types = [...new Set(anomalies.filter((a) => a.severity === 'critical').map((a) => a.type))];
+      halt(`auto-halt on critical anomaly: ${types.join(', ')}`);
+    }
     return { record: rec, anomalies, summary };
+  }
+
+  // Emergency Kill Switch (FSI 2026 AI Agent Security Criteria — autonomous
+  // execution emergency stop). Once halted, all wrapped tool calls are blocked
+  // fail-closed until explicitly resumed, and state changes are hash-chained.
+  function halt(reason = 'emergency kill switch triggered') {
+    halted = true;
+    haltReason = String(reason || 'emergency kill switch triggered');
+    const [rec] = monitorCore.ingest(
+      { actor, session_id: sessionId, tool: 'monitor.kill_switch', status: 'halted', args: { reason: haltReason } },
+      logPath, policy, { chainState, hmacKey },
+    );
+    records.push(rec);
+    if (records.length > maxMemoryRecords) records.shift();
+    if (sink) { try { sink(rec); } catch { /* ignore */ } }
+    return { halted: true, reason: haltReason };
+  }
+
+  function resume(reason = 'operator resumed') {
+    halted = false;
+    haltReason = null;
+    const [rec] = monitorCore.ingest(
+      { actor, session_id: sessionId, tool: 'monitor.kill_switch', status: 'resumed', args: { reason: String(reason) } },
+      logPath, policy, { chainState, hmacKey },
+    );
+    records.push(rec);
+    if (records.length > maxMemoryRecords) records.shift();
+    if (sink) { try { sink(rec); } catch { /* ignore */ } }
+    return { halted: false, reason: null };
+  }
+
+  function isHalted() {
+    return { halted, reason: haltReason };
   }
 
   function currentCumulativeAmount(nextAmount, nowMs = Date.now()) {
@@ -111,6 +151,9 @@ function createMonitor(options = {}) {
   // amount limits, and approved_args_hash verification with monitor.js.
   // Returns { decision: 'allow'|'require_approval'|'block', reasons }.
   function check(tool, args = {}, context = {}) {
+    if (halted) {
+      return { decision: 'block', reasons: [`monitor halted (kill switch): ${haltReason}`] };
+    }
     const p = { ...monitorCore.DEFAULT_POLICY, ...policy };
     const aliases = p.tool_aliases;
     const canonicalTool = resolveToolName(tool, aliases);
@@ -168,7 +211,7 @@ function createMonitor(options = {}) {
       const approved = Boolean(approvedOf(args));
       const approved_args_hash = approvedHashOf(args) ?? null;
       const amount = amountOf(args);
-      if (doEnforce) {
+      if (halted || doEnforce) {
         const verdict = check(tool, args, { approved, approved_args_hash, amount });
         if (verdict.decision !== 'allow') {
           record({
@@ -238,7 +281,8 @@ function createMonitor(options = {}) {
 
   return {
     record, check, wrapTool, wrapTools, report, notifyReport,
-    flushNotifications, verifyLog, records: () => [...records], policy,
+    flushNotifications, verifyLog, halt, resume, isHalted,
+    records: () => [...records], policy,
   };
 }
 
