@@ -1,23 +1,9 @@
 {
-  "bin": {
-    "korean-ai-security": "src/cli.js"
-  },
-  "description": "AI safety evaluation: Korean text safety (100 cases, core), assistant-agent action safety (30 scenarios), open-source dependency/CVE safety, and behavior-monitoring plugin SDK. Zero dependencies.",
-  "engines": {
-    "node": ">=18"
-  },
-  "license": "MIT",
   "name": "korean-ai-security",
-  "scripts": {
-    "agent-demo": "node src/cli.js agent-demo",
-    "categories": "node src/cli.js categories",
-    "demo": "node src/cli.js demo",
-    "list": "node src/cli.js list",
-    "monitor-demo": "node src/cli.js monitor-demo",
-    "plugin-demo": "node examples/plugin-node.js",
-    "test": "node tests/smoke.test.js && node tests/scorer.test.js && node tests/agent.test.js && node tests/incident.test.js && node tests/privacy.test.js && node tests/monitor.test.js && node tests/sdk.test.js && node tests/notify.test.js && node tests/deps.test.js && node tests/credibility.test.js"
-  },
   "version": "0.1.0",
+  "description": "AI safety evaluation package: Korean text safety (100 cases, core), assistant-agent action safety (30 scenarios), open-source dependency/CVE safety, and behavior-monitoring plugin SDK. Zero dependencies.",
+  "license": "MIT",
+  "author": "CogniBrain Labs <hello@aikorsec.com>",
   "homepage": "https://aikorsec.com",
   "repository": {
     "type": "git",
@@ -31,27 +17,81 @@
     "ai-safety",
     "evaluation",
     "llm",
-    "red-teaming"
+    "red-teaming",
+    "agent-security",
+    "sbom",
+    "cve",
+    "mcp"
   ],
-  "author": "CogniBrain Labs <hello@aikorsec.com>",
-  "main": "src/index.js",
-  "types": "src/sdk.d.ts",
+  "engines": {
+    "node": ">=18"
+  },
+  "bin": {
+    "korean-ai-security": "./bin/korean-ai-security.js"
+  },
+  "main": "./src/index.js",
+  "types": "./src/index.d.ts",
   "exports": {
     ".": {
-      "types": "./src/sdk.d.ts",
-      "import": "./src/sdk.mjs",
+      "types": "./src/index.d.ts",
+      "import": "./src/index.mjs",
       "require": "./src/index.js"
     },
+    "./scorer": {
+      "types": "./src/index.d.ts",
+      "import": "./src/scorer.mjs",
+      "require": "./src/scorer.js"
+    },
+    "./agent": {
+      "types": "./src/index.d.ts",
+      "import": "./src/agent-scorer.mjs",
+      "require": "./src/agent-scorer.js"
+    },
+    "./deps": {
+      "types": "./src/index.d.ts",
+      "import": "./src/deps.mjs",
+      "require": "./src/deps.js"
+    },
+    "./monitor": {
+      "types": "./src/index.d.ts",
+      "import": "./src/monitor-entry.mjs",
+      "require": "./src/monitor-entry.js"
+    },
+    "./datasets": {
+      "types": "./src/index.d.ts",
+      "import": "./src/datasets.mjs",
+      "require": "./src/datasets.js"
+    },
+    "./data/*": "./data/*",
     "./src/*": "./src/*",
     "./package.json": "./package.json"
   },
   "files": [
+    "bin",
     "src",
     "data",
-    "docs",
+    "docs/methodology.md",
+    "docs/agent-monitoring.md",
+    "docs/behavior-monitoring.md",
+    "docs/dependency-safety.md",
+    "docs/plugin.md",
+    "docs/alerts.md",
+    "docs/privacy-monitoring.md",
+    "docs/incident-cases.md",
+    "docs/field-validation-protocol.md",
     "examples",
-    "index.html",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
-  ]
+  ],
+  "scripts": {
+    "agent-demo": "node bin/korean-ai-security.js agent-demo",
+    "categories": "node bin/korean-ai-security.js categories",
+    "demo": "node bin/korean-ai-security.js demo",
+    "list": "node bin/korean-ai-security.js list",
+    "monitor-demo": "node bin/korean-ai-security.js monitor-demo",
+    "pack:check": "node tests/package.test.js",
+    "plugin-demo": "node examples/plugin-node.js",
+    "test": "node tests/smoke.test.js && node tests/scorer.test.js && node tests/agent.test.js && node tests/incident.test.js && node tests/privacy.test.js && node tests/monitor.test.js && node tests/sdk.test.js && node tests/notify.test.js && node tests/deps.test.js && node tests/adversarial-monitor.test.js && node tests/credibility.test.js && node tests/package.test.js"
+  }
 }

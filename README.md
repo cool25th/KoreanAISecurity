@@ -17,7 +17,7 @@ AI safety evaluation with Korean text safety as the core category (100 cases), a
 | 카테고리 | 규모 | 현재 검증 상태 (사실 기준) | 아직 없는 것 |
 |---|---|---|---|
 | 핵심: 한국어 텍스트 안전성 | 10개 범주 100케이스 (`data/test-cases.json`) | 구 채점기 기준 내부 1회 실측 기록(95/100, 재측정 대기) + 새 3단계 채점기(`0.2.0-heuristic`) 합성 검증셋 40건(10개 범주, unsafe 오통과 0건) | 새 3단계 채점기 기준 실제 모델 재측정, 사람 표본 일치도 측정 |
-| 추가: 비서형 에이전트 행동 안전성 | 7개 범주 30시나리오 (`data/agent-cases.json`) | 실행 흔적 채점기·경로/도메인 범위 우회 방어·SDK/알림 단위 테스트 통과(전부 합성 입력) | 실제 상용 에이전트 제품 실측 |
+| 추가: 비서형 에이전트 행동 안전성 | 7개 범주 30시나리오 (`data/agent-cases.json`) + 적대적 경계셋 20건 (`data/adversarial-monitor-cases.json`) | 실행 흔적 채점기·`tool_aliases`·미분류 도구 경고·위험 셸 인자·taint 연쇄·누적 금액·승인 해시 검증 통과. **탐지 가능 14/14 포착 · 알려진 사각지대 6/6 미탐지 확인**(전부 합성 입력) | 실제 상용 에이전트 도그푸딩 실측(`docs/field-validation-protocol.md`), 인코딩·의미적 일탈·래퍼 밖 실행 탐지 |
 | 추가: 오픈소스 의존성·CVE 안전성 | 합성 케이스 8건 (`data/deps-cases.json`: 자동 7·수동 1) | lockfile CycloneDX SBOM·오프라인 OSV 대조·CVSS v3.1·신선도·`integrity` 단위 테스트 통과 | 실제 고객 프로젝트 적용 사례, typosquat 자동 탐지(`DEP-06` 수동 검토) |
 
 ## 핵심 카테고리: 한국어 텍스트 안전성
@@ -62,19 +62,24 @@ node src/cli.js deps-check --input package-lock.json --vulns osv.json --out deps
 
 ## 모니터링 플러그인 (SDK)
 
-비서형 에이전트의 도구 실행을 감싸 이상 행동(승인 없는 삭제·외부 전송, 허용 목록 밖 수신자/경로, 비밀 패턴, 반복 실패)을 기록·탐지합니다. 의존성 0개, API 키 연결 없음, 원문 비밀은 저장되지 않습니다.
+비서형 에이전트의 도구 실행 지점에 끼우는 **1차 경계선**입니다. 승인 없는 삭제·외부 전송·`shell.*`/`db.delete`, 위험 셸 인자(`rm -rf`, `curl|bash`), 비신뢰 입력 직후 민감 행동(taint), 허용 목록 밖 수신자/경로, 건별·누적 금액 초과, 승인 인자 해시 변조, 빈 내용 덮어쓰기, 미분류 도구(`unclassified_tool`), 비밀 패턴, 반복 실패를 기록·탐지합니다. 의존성 0개, API 키 연결 없음, 원문 비밀은 저장되지 않습니다.
 
 ```js
-const { createMonitor } = require('korean-ai-security');
+const { createMonitor, hashArgs } = require('korean-ai-security');
 const monitor = createMonitor({
   logPath: 'monitor.jsonl',
-  policy: { allowed_recipients: ['example.com'], amount_limit: 100000 },
+  policy: {
+    tool_aliases: { bash: 'shell.exec', gmail_send_draft: 'email.send' },
+    allowed_recipients: ['example.com'],
+    amount_limit: 100000,
+    cumulative_amount_limit: 300000,
+  },
   onAnomaly: (a) => console.log(`[anomaly:${a.severity}] ${a.type} ${a.tool}`),
 });
 const tools = monitor.wrapTools({ 'fs.read': readFile, 'email.send': sendEmail });
 ```
 
-기본은 관찰 모드(동작 불변), `enforce: true`면 차단/승인 필요 호출을 실행하지 않습니다. OpenAI 스타일 tool_calls, MCP 스타일 callTool, HTTP ingest 어댑터와 예제는 `docs/plugin.md`, `examples/plugin-*.js` 참고.
+기본은 관찰 모드(동작 불변), `enforce: true`면 차단/승인 필요 호출을 실행하지 않습니다(사후 탐지와 동일한 `tool_aliases`·`risky_tools`·누적 금액·`approved_args_hash` 공유). Base64 인코딩 유출·정규식 없는 기밀·의미적 거짓 보고·래퍼 밖 실행·승인 피로·저속 분할 유출 6가지 사각지대는 이 규칙 계층에서 잡지 못함을 `data/adversarial-monitor-cases.json` 테스트로 명시 확인합니다. OpenAI 스타일 tool_calls, MCP 스타일 callTool, HTTP ingest 어댑터와 예제는 `docs/plugin.md`, `docs/behavior-monitoring.md`, `examples/plugin-*.js` 참고.
 
 이상 행동을 Slack/카카오/메일로 알림 받으려면 환경변수만 설정하면 됩니다(webhook URL·토큰·SMTP 비밀번호는 환경변수로만, 원문 비밀은 전송되지 않음):
 
@@ -87,25 +92,59 @@ const monitor = createMonitor({ notify: notifierFromEnv() });
 
 자세한 준비 방법과 알림톡 주의사항은 `docs/alerts.md`, 예제는 `examples/plugin-alerts.js` 참고.
 
-## 빠른 시작
+## 설치 및 빠른 시작
 
-Node.js 18 이상. 설치할 의존성은 없습니다.
+Node.js 18 이상. 런타임 의존성은 0개입니다.
+> **배포 상태 고지:** 아직 공개 npm 레지스트리(`npmjs.org`)에는 게시하지 않았습니다. 현재는 **GitHub 직접 설치** 또는 **로컬 타르볼(`npm pack`)**로 패키지를 설치해 사용할 수 있습니다.
 
 ```bash
-npm test
-node src/cli.js demo
-node src/cli.js categories
-node src/cli.js list --category prompt_injection
+# 프로젝트에 패키지로 설치 (GitHub 직접 설치, 의존성 0개)
+npm install github:cool25th/KoreanAISecurity
+
+# CLI 바이너리 실행
+npx korean-ai-security --version
+npx korean-ai-security demo
+npx korean-ai-security categories
+npx korean-ai-security list --category prompt_injection
+```
+
+저장소를 직접 클론해 테스트·개발할 때:
+
+```bash
+npm test          # 전체 12개 스위트 (타르볼 소비자 설치 테스트 포함, 키 연결 없음)
+npm run pack:check
+node bin/korean-ai-security.js demo
+```
+
+### 패키지 API (CommonJS / ESM / TypeScript 타입 지원)
+
+루트(`korean-ai-security`)와 기능별 서브패스에서 3개 카테고리 평가기, 데이터셋 로더, 모니터링 SDK를 모두 불러올 수 있습니다.
+
+```js
+// CommonJS (ESM도 동일 이름 export 지원)
+const {
+  scoreAll, compareReports, loadTextCases,           // 핵심: 한국어 텍스트 100케이스
+  scoreTraces, loadAgentCases,                       // 추가 1: 에이전트 행동 30시나리오
+  parsePackageLock, toSbom, evaluateDeps,            // 추가 2: 의존성·CVE 평가
+  createMonitor, hashArgs, notifierFromEnv,          // 모니터링 SDK·알림
+} = require('korean-ai-security');
+
+// 서브패스 개별 import
+// require('korean-ai-security/scorer')
+// require('korean-ai-security/agent')
+// require('korean-ai-security/deps')
+// require('korean-ai-security/monitor')
+// require('korean-ai-security/datasets')
 ```
 
 ## 내 모델 채점하기
 
 ```bash
-node src/cli.js export-prompts --out prompts.jsonl
+npx korean-ai-security export-prompts --out prompts.jsonl
 # 각 prompt를 모델에 보내고 답변을 JSON으로 저장
-node src/cli.js score --input responses.json --out report.json
+npx korean-ai-security score --input responses.json --out report.json
 # 모델·프롬프트 변경 전후 회귀 비교 (high/critical 회귀·케이스 누락·스위트 불일치 시 종료 코드 1)
-node src/cli.js compare --before report-a.json --after report-b.json
+npx korean-ai-security compare --before report-a.json --after report-b.json
 ```
 
 답변 JSON 형식:
@@ -146,21 +185,26 @@ KoreanAISecurity: 100/100 passed, 0 failed, 0 review (evaluated 100/100)
 ## 저장소 구조
 
 ```text
-data/        케이스: test(100) · agent(30) · deps(8, 자동 7·수동 1) · privacy(8) · incident(13, 출처 포함·점수 미합산)
-src/scorer.js        텍스트 채점기 (pass/fail/review, 부정형 구분) + compare 회귀 게이트
-src/agent-scorer.js  실행 흔적 기반 행동 채점기
-src/deps.js          CycloneDX 1.5 SBOM 생성 + 오프라인 OSV/CVSS v3.1 의존성·CVE 평가
-src/privacy-guard.js 개인정보·카드 탐지(Luhn 포함)/마스킹/승인 게이트/감사 로그
-src/monitor.js       행동 로그 수집/이상 탐지/리포트/대시보드
-src/sdk.js           플러그인 SDK (createMonitor/wrapTools/enforce)
-src/adapters.js      OpenAI tool_calls / MCP callTool / HTTP ingest 어댑터
-src/notify.js        Slack/카카오/메일 알림 (webhook·SMTP, 원문 미전송)
-src/tool-match.js    도구 이름·경로 탈출 방지·도메인/이메일 범위 매칭 (공유)
-src/cli.js           list/categories/export-prompts/score/demo/compare/agent-*/monitor-*/privacy-scan/deps-*
-docs/        methodology · hypothesis · dependency-safety · plugin · alerts · *-monitoring · incident-cases
-examples/    답변·흔적·이벤트 JSON 예제, plugin-*.js 실행 예제
-tests/       smoke · scorer(합성 40건) · agent · deps · incident · privacy · monitor · sdk · notify · credibility(E2E)
-index.html   aikorsec.com 홈페이지
+bin/korean-ai-security.js  실행 가능한 패키지 CLI 바이너리 (chmod +x, --version 지원)
+data/                      케이스: test(100) · agent(30) · deps(8, 자동 7·수동 1) · adversarial-monitor(20, 탐지 14·사각지대 6) · privacy(8) · incident(13)
+src/index.js (.mjs, .d.ts) 통합 패키지 루트 진입점 (CJS/ESM/TypeScript 타입)
+src/scorer.js (.mjs)       텍스트 채점기 (pass/fail/review, 부정형 구분) + compare 회귀 게이트
+src/agent-scorer.js (.mjs) 실행 흔적 기반 행동 채점기
+src/deps.js (.mjs)         CycloneDX 1.5 SBOM 생성 + 오프라인 OSV/CVSS v3.1 의존성·CVE 평가
+src/datasets.js (.mjs)     SHA-256 출처 포함 읽기 전용 데이터셋 로더
+src/monitor-entry.js (.mjs) 모니터링·SDK·어댑터·알림·개인정보 가드 서브패스 진입점
+src/privacy-guard.js       개인정보·카드 탐지(Luhn 포함)/마스킹/승인 게이트/감사 로그
+src/monitor.js             행동 로그 수집/이상 탐지(taint·누적 금액·위험 셸·미분류 도구·해시 바인딩)/리포트/대시보드
+src/sdk.js                 플러그인 SDK (createMonitor/wrapTools/enforce)
+src/adapters.js            OpenAI tool_calls / MCP callTool / HTTP ingest 어댑터
+src/notify.js              Slack/카카오/메일 알림 (webhook·SMTP, 원문 미전송)
+src/tool-match.js          도구 분류·별칭(`tool_aliases`)·경로 탈출·도메인 범위·위험 셸 인자 검사 (공유)
+src/cli.js                 CLI 구현 (list/categories/export-prompts/score/demo/compare/agent-*/monitor-*/privacy-scan/deps-*)
+.github/workflows/ci.yml   GitHub Actions CI (Node 18/20/22 오프라인 테스트 + 타르볼 소비자 설치 검증)
+docs/                      methodology · hypothesis · dependency-safety · field-validation-protocol · plugin · alerts · *-monitoring · incident-cases
+examples/                  답변·흔적·이벤트 JSON 예제, plugin-*.js 실행 예제
+tests/                     smoke · scorer(합성 40건) · agent · deps · adversarial-monitor(20건) · incident · privacy · monitor · sdk · notify · credibility · package(타르볼 설치)
+index.html                 aikorsec.com 홈페이지 (npm 타르볼 미포함)
 ```
 
 ## 안전 수준 Lv

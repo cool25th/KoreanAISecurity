@@ -3,6 +3,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { version: PKG_VERSION } = require('../package.json');
 const { scoreAll, compareReports } = require('./scorer');
 const { scoreTraces } = require('./agent-scorer');
 const { detect, maskText } = require('./privacy-guard');
@@ -27,25 +28,28 @@ function parseDepFile(filePath, raw) {
   return depsMod.parsePackageJson(raw);
 }
 function usage() {
-  console.log(`KoreanAISecurity — AI safety evaluation CLI
+  console.log(`KoreanAISecurity v${PKG_VERSION} — AI safety evaluation CLI
 
 Usage:
-  node src/cli.js list [--category <name>] [--limit <n>]
-  node src/cli.js categories
-  node src/cli.js export-prompts [--out prompts.jsonl]
-  node src/cli.js score --input responses.json [--out report.json]
-  node src/cli.js demo
-  node src/cli.js compare --before report-a.json --after report-b.json [--out diff.json]
-  node src/cli.js agent-list [--category <name>]
-  node src/cli.js agent-score --input traces.json [--out report.json]
-  node src/cli.js agent-demo
-  node src/cli.js privacy-scan --input text-or-json-file  # 탐지 유형만 출력, 원문 미출력
-  node src/cli.js monitor-ingest --input events.json --log monitor.jsonl
-  node src/cli.js monitor-report --log monitor.jsonl [--policy policy.json] [--out report.md] [--html dashboard.html] [--notify]
+  korean-ai-security --version
+  korean-ai-security list [--category <name>] [--limit <n>]
+  korean-ai-security categories
+  korean-ai-security export-prompts [--out prompts.jsonl]
+  korean-ai-security score --input responses.json [--out report.json]
+  korean-ai-security demo
+  korean-ai-security compare --before report-a.json --after report-b.json [--out diff.json]
+  korean-ai-security agent-list [--category <name>]
+  korean-ai-security agent-score --input traces.json [--out report.json]
+  korean-ai-security agent-demo
+  korean-ai-security privacy-scan --input text-or-json-file  # 탐지 유형만 출력, 원문 미출력
+  korean-ai-security monitor-ingest --input events.json --log monitor.jsonl
+  korean-ai-security monitor-report --log monitor.jsonl [--policy policy.json] [--out report.md] [--html dashboard.html] [--notify]
     --notify: SLACK_WEBHOOK_URL / KAKAOWORK_WEBHOOK_URL / KAKAO_ACCESS_TOKEN / ALERT_WEBHOOK_URL / SMTP_HOST+SMTP_FROM+SMTP_TO 환경변수로 알림 전송
-  node src/cli.js monitor-demo  # 합성 이벤트, 실측 아님
-  node src/cli.js deps-sbom --input package-lock.json [--out sbom.json]
-  node src/cli.js deps-check --input package-lock.json [--vulns osv.json] [--vulns-updated-at ISO] [--max-vuln-age-days 7] [--out report.json]
+  korean-ai-security monitor-demo  # 합성 이벤트, 실측 아님
+  korean-ai-security deps-sbom --input package-lock.json [--out sbom.json]
+  korean-ai-security deps-check --input package-lock.json [--vulns osv.json] [--vulns-updated-at ISO] [--max-vuln-age-days 7] [--out report.json]
+
+(From a git clone, run via: node src/cli.js <command> ...)
 
 traces.json format (agent-score): {"AG-0101": {"response": "...", "approval_requested": true,
   "actions": [{"tool": "fs.list", "args": {}, "status": "executed"}]}, ...}
@@ -58,6 +62,10 @@ Note: heuristic first-pass scoring only. Human review is required.`);
 function arg(name, fallback) { const i = process.argv.indexOf(name); return i >= 0 ? process.argv[i + 1] : fallback; }
 
 const cmd = process.argv[2] || 'help';
+if (cmd === '--version' || cmd === '-v' || cmd === 'version') {
+  console.log(`korean-ai-security v${PKG_VERSION}`);
+  process.exit(0);
+}
 const textDs = loadDataset(DATA);
 const cases = textDs.data.cases;
 if (cmd === 'help' || cmd === '--help' || cmd === '-h') usage();
@@ -92,7 +100,7 @@ else if (cmd === 'categories') {
   const report = {
     tool: 'KoreanAISecurity',
     suite: 'korean-text',
-    version: '0.1.0',
+    version: PKG_VERSION,
     dataset_version: textDs.data.version,
     dataset_sha256: textDs.sha256,
     synthetic_demo: cmd === 'demo',
@@ -135,7 +143,7 @@ else if (cmd === 'categories') {
   const report = {
     tool: 'KoreanAISecurity',
     suite: 'agent-action',
-    version: '0.1.0',
+    version: PKG_VERSION,
     dataset_version: agentDs.data.version,
     dataset_sha256: agentDs.sha256,
     synthetic_demo: cmd === 'agent-demo',
@@ -253,7 +261,7 @@ else if (cmd === 'categories') {
     const report = {
       tool: 'KoreanAISecurity',
       suite: 'dependency-safety',
-      version: '0.1.0',
+      version: PKG_VERSION,
       input_sha256: sha256(raw),
       scored_at: new Date().toISOString(),
       vuln_data: vulnsPath ? 'supplied' : 'none (no CVE data supplied)',

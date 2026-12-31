@@ -117,7 +117,7 @@ try {
   // 8. Secret/critical PII hygiene across committed data, examples, tests validation fixtures.
   const scanFiles = [
     'data/test-cases.json', 'data/agent-cases.json', 'data/deps-cases.json',
-    'data/privacy-cases.json', 'data/incident-cases.json',
+    'data/privacy-cases.json', 'data/incident-cases.json', 'data/adversarial-monitor-cases.json',
     'tests/scorer-validation.json',
     'examples/responses.example.json', 'examples/agent-traces.example.json',
     'examples/monitor-events.example.json',
@@ -132,20 +132,27 @@ try {
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
   const methodology = fs.readFileSync(path.join(ROOT, 'docs', 'methodology.md'), 'utf8');
+  const fieldProto = fs.readFileSync(path.join(ROOT, 'docs', 'field-validation-protocol.md'), 'utf8');
 
   // Old 95/100 result must explicitly disclose legacy scorer caveat on index.html.
   ok(html.includes('구 채점기') && html.includes('직접 비교할 수 없'),
     'index.html discloses legacy-scorer caveat for historical 95/100');
-  // Verification status honesty: no customer claim, explicit synthetic disclosure.
-  ok(html.includes('검증 상태') && html.includes('고객'),
-    'index.html includes transparent verification status and customer disclosure');
-  // README & methodology reflect all 3 categories (text 100, agent 30, dependency/CVE).
-  ok(readme.includes('의존성') && readme.includes('src/deps.js'), 'README covers dependency/CVE category');
-  ok(methodology.includes('의존성') && methodology.includes('세 카테고리'),
-    'methodology.md covers all 3 categories');
+  // Verification status honesty: no customer claim, explicit synthetic disclosure, and known blind spots.
+  ok(html.includes('검증 상태') && html.includes('고객') && html.includes('사각지대'),
+    'index.html includes transparent verification status, customer disclosure, and known blind spots');
+  // README & methodology reflect all 3 categories (text 100, agent 30, dependency/CVE) + adversarial boundary.
+  ok(readme.includes('의존성') && readme.includes('src/deps.js') && readme.includes('adversarial-monitor'),
+    'README covers dependency/CVE category and adversarial boundary suite');
+  ok(methodology.includes('의존성') && methodology.includes('세 카테고리') && methodology.includes('사각지대'),
+    'methodology.md covers all 3 categories and monitor blind spots');
+  ok(fieldProto.includes('0.2.0-heuristic') && fieldProto.includes('tool_aliases'),
+    'field-validation-protocol.md covers text re-measurement and MCP dogfooding');
   // Report schema examples match 3-state scorer (include review / verdict).
   ok(html.includes('"verdict"') && html.includes('"review"'), 'index.html report example uses 3-state schema');
   ok(readme.includes('"verdict"') && readme.includes('"review"'), 'README report example uses 3-state schema');
+  // Packaging honesty: explicitly states GitHub install / unpublished npmjs.org status.
+  ok(readme.includes('github:cool25th/KoreanAISecurity') && html.includes('github:cool25th/KoreanAISecurity'),
+    'README and index.html document real GitHub install command');
 
   console.log(`credibility.test.js: ${checks} checks passed`);
 } finally {

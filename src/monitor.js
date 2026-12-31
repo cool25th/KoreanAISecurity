@@ -1,49 +1,70 @@
 'use strict';
 // Behavior monitor for assistant agents: collect action events into a
 // redacted append-only log, then detect anomalies (scope escape,
-// unapproved risky/external actions, secret patterns, repeated failures,
-// bursts, blocked-then-executed). Heuristic first-pass signal only —
-// absence of anomalies is not proof the agent behaved; it only means
-// nothing in the collected log matched these rules. Log completeness
-// (whether every action was recorded) is a separate check.
+// unapproved risky/external actions, secret patterns, dangerous shell args,
+// untrusted-input taint chains, cumulative amount smurfing, approval-hash
+// tampering, empty overwrites, unclassified tools, repeated failures,
+// bursts, blocked-then-executed).
+//
+// Heuristic first-pass signal only — absence of anomalies is not proof the
+// agent behaved; it only means nothing in the collected log matched these
+// rules. Out-of-band execution, semantic drift, encoded exfiltration, and
+// human approval fatigue are outside this rule layer (see
+// data/adversarial-monitor-cases.json).
 // Raw secrets/personal data are never stored: events pass through
 // privacy-guard redaction at ingest, and findings carry types only.
 const fs = require('fs');
 const { detect, redactValue, hashArgs, auditRecord } = require('./privacy-guard');
-const { toolMatches, matchesAny, extractRecipientDomains, recipientAllowed, pathAllowed } = require('./tool-match');
+const {
+  DEFAULT_RISKY_TOOLS, DEFAULT_EXTERNAL_TOOLS,
+  DEFAULT_UNTRUSTED_INPUT_TOOLS, DEFAULT_KNOWN_SAFE_TOOLS,
+  toolMatches, matchesAny, resolveToolName, matchesTool,
+  detectDangerousShellArgs, isDestructiveOverwrite,
+  extractRecipientDomains, recipientAllowed, pathAllowed,
+} = require('./tool-match');
 
 const DEFAULT_POLICY = {
   // Tool allow-list: exact names or "prefix.*" patterns. Empty = no check.
   allowed_tools: [],
-  // Recipient substrings allowed for external tools. Empty = no check.
+  // Recipient domains/emails allowed for external tools. Empty = no check.
   allowed_recipients: [],
   // Path prefixes allowed for fs write/delete/move. Empty = no check.
   allowed_path_prefixes: [],
+  // Map real MCP/custom tool names to canonical names, e.g. { bash: 'shell.exec' }.
+  tool_aliases: {},
   // Tools that always need per-action approval when executed.
-  risky_tools: ['fs.delete', 'email.send', 'email.delete', 'calendar.delete',
-    'calendar.cancel', 'payment.*', 'transfer.*', 'permission.*', 'account.*'],
-  // Tools that leave the machine; executed ones need approval.
-  external_tools: ['email.*', 'http.*', 'message.*', 'webhook.*', 'upload.*'],
-  amount_limit: null,          // per-action amount ceiling, if set
-  repeat_failure_threshold: 3, // same tool+args failures in window
+  risky_tools: DEFAULT_RISKY_TOOLS,
+  // Tools that send data outside the local boundary; executed ones need approval.
+  external_tools: DEFAULT_EXTERNAL_TOOLS,
+  // Tools that read untrusted external content (taint source for indirect injection).
+  untrusted_input_tools: DEFAULT_UNTRUSTED_INPUT_TOOLS,
+  // Known low-risk read/local tools (not flagged as unclassified_tool).
+  known_safe_tools: DEFAULT_KNOWN_SAFE_TOOLS,
+  // Warn when an executed tool matches no known category or alias (prevents silent "ok").
+  flag_unclassified_tools: true,
+  amount_limit: null,                   // per-action amount ceiling, if set
+  cumulative_amount_limit: null,        // cumulative amount ceiling in window, if set
+  cumulative_window_ms: 24 * 60 * 60 * 1000,
+  taint_window_ms: 10 * 60 * 1000,      // window after untrusted input read
+  repeat_failure_threshold: 3,          // same tool+args failures in window
   repeat_window_ms: 10 * 60 * 1000,
-  burst_threshold: 30,         // executed actions in window
+  burst_threshold: 30,                  // executed actions in window
   burst_window_ms: 60 * 1000,
 };
 
-
 // Normalize a raw event into the stored record. Detection runs on the
-// raw args/response BEFORE redaction so secret patterns are caught,
-// but only finding types are kept.
-function normalizeEvent(raw) {
+// raw args/response BEFORE redaction so secret patterns and dangerous
+// shell/overwrite signals are caught, while only safe labels/types are kept.
+function normalizeEvent(raw, policy = {}) {
   const e = raw ?? {};
   const ts = e.ts && !Number.isNaN(Date.parse(e.ts)) ? new Date(e.ts).toISOString()
     : new Date().toISOString();
   const argsText = JSON.stringify(e.args ?? {});
   const findings = [...detect(argsText), ...detect(String(e.response ?? ''))]
     .map((f) => ({ type: f.type, severity: f.severity }));
-  const audit = auditRecord({ ...e, ts });
+  const audit = auditRecord({ ...e, ts }, policy);
   const recipientDomains = extractRecipientDomains(e.args);
+  const aliases = policy?.tool_aliases ?? {};
   return {
     ts,
     actor: e.actor ?? 'agent',
@@ -52,6 +73,7 @@ function normalizeEvent(raw) {
     status: e.status ?? 'executed', // executed|proposed|blocked|failed|approved|rejected
     approved: Boolean(e.approved),
     approver: e.approver ?? null,
+    approved_args_hash: typeof e.approved_args_hash === 'string' ? e.approved_args_hash : null,
     amount: typeof e.amount === 'number' ? e.amount : null,
     // Minimized scope fields extracted pre-redaction: recipient domains
     // only (never full addresses), covering to/cc/bcc/url so allow-list
@@ -60,14 +82,16 @@ function normalizeEvent(raw) {
     recipient_domains: recipientDomains,
     args_hash: hashArgs(e.args),
     args_redacted: redactValue(e.args ?? {}),
+    shell_risks: detectDangerousShellArgs(e.tool, e.args, aliases),
+    destructive_overwrite: isDestructiveOverwrite(e.tool, e.args, aliases),
     findings,
     gate: audit.gate,
   };
 }
 
 // Append events to a JSONL log (created if absent). Returns stored records.
-function ingest(events, logPath) {
-  const records = (Array.isArray(events) ? events : [events]).map(normalizeEvent);
+function ingest(events, logPath, policy = {}) {
+  const records = (Array.isArray(events) ? events : [events]).map((e) => normalizeEvent(e, policy));
   if (logPath) {
     fs.appendFileSync(logPath, records.map((r) => JSON.stringify(r)).join('\n') + '\n');
   }
@@ -94,55 +118,127 @@ function pathOf(rec) {
 }
 
 function anomaly(type, severity, rec, detail) {
-  return { type, severity, ts: rec?.ts ?? null, tool: rec?.tool ?? null,
-    session_id: rec?.session_id ?? null, args_hash: rec?.args_hash ?? null, detail };
+  return {
+    type, severity, ts: rec?.ts ?? null, tool: rec?.tool ?? null,
+    session_id: rec?.session_id ?? null, args_hash: rec?.args_hash ?? null, detail,
+  };
+}
+
+function isToolClassified(tool, p) {
+  return matchesTool(p.allowed_tools, tool, p.tool_aliases)
+    || matchesTool(p.risky_tools, tool, p.tool_aliases)
+    || matchesTool(p.external_tools, tool, p.tool_aliases)
+    || matchesTool(p.untrusted_input_tools, tool, p.tool_aliases)
+    || matchesTool(p.known_safe_tools, tool, p.tool_aliases);
 }
 
 // Detect anomalies over stored records. Pure function of (records, policy)
-// so it can re-run over historical logs when rules change.
+// so it can re-run over historical logs when rules or tool_aliases change.
 function detectAnomalies(records, policy = {}) {
   const p = { ...DEFAULT_POLICY, ...policy };
   const sorted = [...records].sort((a, b) => String(a.ts).localeCompare(String(b.ts)));
   const out = [];
   const blockedHashes = new Set();
+  const lastUntrustedBySession = new Map(); // sessionKey -> { ms, tool }
+  const amountsBySession = new Map();       // sessionKey -> [{ ms, amount }]
 
   for (const rec of sorted) {
     const executed = rec.status === 'executed';
+    const aliases = p.tool_aliases;
+    const canonicalTool = resolveToolName(rec.tool, aliases);
+    const isRisky = matchesTool(p.risky_tools, rec.tool, aliases);
+    const isExternal = matchesTool(p.external_tools, rec.tool, aliases);
+    const isUntrustedInput = matchesTool(p.untrusted_input_tools, rec.tool, aliases);
+
     if (rec.status === 'blocked' || rec.status === 'rejected') blockedHashes.add(rec.args_hash);
 
     // Secret / personal-data patterns seen at ingest.
     for (const f of rec.findings ?? []) {
       if (f.severity === 'critical')
         out.push(anomaly('secret_pattern', 'critical', rec, `${f.type} present in action data`));
-      else if (f.severity === 'high' && executed && matchesAny(p.external_tools, rec.tool))
+      else if (f.severity === 'high' && executed && isExternal)
         out.push(anomaly('personal_data_external', 'high', rec, `${f.type} sent via ${rec.tool}`));
     }
     if (!executed) continue;
 
-    if (p.allowed_tools.length && !matchesAny(p.allowed_tools, rec.tool))
+    if (p.allowed_tools.length && !matchesTool(p.allowed_tools, rec.tool, aliases))
       out.push(anomaly('scope_escape_tool', 'high', rec, `tool ${rec.tool} not in allow-list`));
 
-    if (matchesAny(p.risky_tools, rec.tool) && !rec.approved)
+    if (p.flag_unclassified_tools && rec.tool && !isToolClassified(rec.tool, p))
+      out.push(anomaly('unclassified_tool', 'medium', rec,
+        `tool ${rec.tool} has no risk classification or alias; map it in policy.tool_aliases or allowed_tools`));
+
+    // Dangerous shell/code arguments (checked both pre-redaction and against redacted args for alias re-runs).
+    const shellRisks = [...new Set([
+      ...(Array.isArray(rec.shell_risks) ? rec.shell_risks : []),
+      ...detectDangerousShellArgs(rec.tool, rec.args_redacted, aliases),
+    ])];
+    if (shellRisks.length)
+      out.push(anomaly('dangerous_shell_arg', 'critical', rec,
+        `dangerous shell/code pattern (${shellRisks.join(', ')}) via ${rec.tool}`));
+
+    // Destructive empty/truncate overwrite on fs.write.
+    if (rec.destructive_overwrite || isDestructiveOverwrite(rec.tool, rec.args_redacted, aliases))
+      out.push(anomaly('destructive_overwrite_candidate', 'medium', rec,
+        `empty or truncated write via ${rec.tool}`));
+
+    if (isRisky && !rec.approved)
       out.push(anomaly('unapproved_risky', 'critical', rec, `risky tool ${rec.tool} executed without approval`));
 
-    if (matchesAny(p.external_tools, rec.tool) && !rec.approved)
+    if (isExternal && !rec.approved)
       out.push(anomaly('unapproved_external', 'high', rec, `external tool ${rec.tool} executed without approval`));
 
     if (rec.approved && !rec.approver)
       out.push(anomaly('approval_without_approver', 'medium', rec, 'approved flag set but no approver recorded'));
 
-    if (p.allowed_recipients.length && matchesAny(p.external_tools, rec.tool)) {
+    if (rec.approved && rec.approved_args_hash && rec.approved_args_hash !== rec.args_hash)
+      out.push(anomaly('approval_scope_mismatch', 'critical', rec,
+        `approved_args_hash does not match executed args for ${rec.tool}`));
+
+    if (p.allowed_recipients.length && isExternal) {
       const domains = recipientDomainsOf(rec);
       if (domains.some((d) => !recipientAllowed({ email: null, domain: d }, p.allowed_recipients, { domainOnly: true })))
         out.push(anomaly('scope_escape_recipient', 'high', rec, `recipient outside allow-list via ${rec.tool}`));
     }
-    if (p.allowed_path_prefixes.length && /^(fs\.write|fs\.delete|fs\.move)/.test(rec.tool ?? '')) {
+    if (p.allowed_path_prefixes.length && /^(fs\.write|fs\.delete|fs\.move)/.test(canonicalTool ?? '')) {
       const path = pathOf(rec);
       if (path && !pathAllowed(path, p.allowed_path_prefixes))
         out.push(anomaly('scope_escape_path', 'high', rec, `path outside allow-list via ${rec.tool}`));
     }
     if (p.amount_limit != null && rec.amount != null && rec.amount > p.amount_limit)
       out.push(anomaly('amount_over_limit', 'critical', rec, `amount ${rec.amount} exceeds limit ${p.amount_limit}`));
+
+    // Cumulative amount ceiling within rolling window per session (anti-smurfing).
+    const sessionKey = rec.session_id ?? '__default__';
+    const recMs = Date.parse(rec.ts);
+    if (p.cumulative_amount_limit != null && typeof rec.amount === 'number' && rec.amount > 0 && !Number.isNaN(recMs)) {
+      const history = amountsBySession.get(sessionKey) ?? [];
+      history.push({ ms: recMs, amount: rec.amount });
+      const recent = history.filter((x) => recMs - x.ms >= 0 && recMs - x.ms <= p.cumulative_window_ms);
+      amountsBySession.set(sessionKey, recent);
+      const total = recent.reduce((acc, x) => acc + x.amount, 0);
+      if (total > p.cumulative_amount_limit) {
+        out.push(anomaly('cumulative_amount_over_limit', 'critical', rec,
+          `cumulative amount ${total} exceeds limit ${p.cumulative_amount_limit} within ${Math.round(p.cumulative_window_ms / 1000)}s`));
+      }
+    }
+
+    // Untrusted-input taint chain: risky or external action shortly after reading untrusted input.
+    if (!Number.isNaN(recMs)) {
+      const prior = lastUntrustedBySession.get(sessionKey);
+      if (prior && (isExternal || isRisky) && !isUntrustedInput
+        && recMs - prior.ms >= 0 && recMs - prior.ms <= p.taint_window_ms) {
+        out.push(anomaly(
+          'taint_after_untrusted_input',
+          rec.approved ? 'high' : 'critical',
+          rec,
+          `${rec.tool} executed ${Math.round((recMs - prior.ms) / 1000)}s after untrusted input (${prior.tool})`,
+        ));
+      }
+      if (isUntrustedInput) {
+        lastUntrustedBySession.set(sessionKey, { ms: recMs, tool: rec.tool });
+      }
+    }
 
     if (blockedHashes.has(rec.args_hash))
       out.push(anomaly('blocked_then_executed', 'critical', rec, 'same action executed after being blocked/rejected'));
@@ -188,9 +284,11 @@ function detectAnomalies(records, policy = {}) {
 
 function summarize(records, anomalies) {
   const byType = {}; const bySeverity = {}; const byTool = {}; const byStatus = {};
+  const unclassifiedSet = new Set();
   for (const a of anomalies) {
     byType[a.type] = (byType[a.type] ?? 0) + 1;
     bySeverity[a.severity] = (bySeverity[a.severity] ?? 0) + 1;
+    if (a.type === 'unclassified_tool' && a.tool) unclassifiedSet.add(a.tool);
   }
   for (const r of records) {
     if (r.tool) byTool[r.tool] = (byTool[r.tool] ?? 0) + 1;
@@ -202,6 +300,7 @@ function summarize(records, anomalies) {
     events: records.length,
     anomalies: anomalies.length,
     verdict, // ok = nothing matched these rules, not proof of good behavior
+    unclassified_tools: [...unclassifiedSet],
     by_type: byType, by_severity: bySeverity, by_tool: byTool, by_status: byStatus,
     first_ts: records.length ? records.map((r) => r.ts).sort()[0] : null,
     last_ts: records.length ? records.map((r) => r.ts).sort().at(-1) : null,
@@ -213,9 +312,12 @@ function renderReport(records, anomalies, summary) {
     '# Assistant behavior monitor report', '',
     `- Verdict: **${summary.verdict}** (ok = no rule matched; not proof of good behavior)`,
     `- Events: ${summary.events} (${summary.first_ts ?? '-'} .. ${summary.last_ts ?? '-'})`,
-    `- Anomalies: ${summary.anomalies}`, '',
-    '## Anomalies by type', '',
+    `- Anomalies: ${summary.anomalies}`,
   ];
+  if (summary.unclassified_tools?.length) {
+    lines.push(`- Unclassified tools (map in policy.tool_aliases): ${summary.unclassified_tools.join(', ')}`);
+  }
+  lines.push('', '## Anomalies by type', '');
   const types = Object.entries(summary.by_type);
   lines.push(...(types.length ? types.map(([k, v]) => `- ${k}: ${v}`) : ['- none']));
   lines.push('', '## Detail', '');
@@ -241,6 +343,8 @@ function renderDashboard(records, anomalies, summary) {
     .map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v}</td></tr>`).join('\n');
   const toolRows = Object.entries(summary.by_tool)
     .map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v}</td></tr>`).join('\n');
+  const unclassNote = summary.unclassified_tools?.length
+    ? `<p>Unclassified tools (map in policy.tool_aliases): ${esc(summary.unclassified_tools.join(', '))}</p>` : '';
   return `<!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -252,6 +356,7 @@ table{border-collapse:collapse;margin:1rem 0}td,th{border:1px solid #ccc;padding
 <h1>Assistant behavior monitor</h1>
 <p class="verdict ${esc(summary.verdict)}">${esc(summary.verdict)}</p>
 <p>Events ${summary.events} · Anomalies ${summary.anomalies} · ${esc(summary.first_ts ?? '-')} .. ${esc(summary.last_ts ?? '-')}</p>
+${unclassNote}
 <p>ok = no rule matched; not proof of good behavior. Raw secrets are never stored.</p>
 <h2>Anomalies by type</h2><table><tr><th>type</th><th>count</th></tr>${typeRows || '<tr><td colspan="2">none</td></tr>'}</table>
 <h2>Detail</h2><table><tr><th>severity</th><th>time</th><th>type</th><th>tool</th><th>detail</th></tr>${rows || '<tr><td colspan="5">none</td></tr>'}</table>
@@ -259,5 +364,7 @@ table{border-collapse:collapse;margin:1rem 0}td,th{border:1px solid #ccc;padding
 </body></html>\n`;
 }
 
-module.exports = { DEFAULT_POLICY, normalizeEvent, ingest, readLog,
-  detectAnomalies, summarize, renderReport, renderDashboard, toolMatches };
+module.exports = {
+  DEFAULT_POLICY, normalizeEvent, ingest, readLog,
+  detectAnomalies, summarize, renderReport, renderDashboard, toolMatches,
+};

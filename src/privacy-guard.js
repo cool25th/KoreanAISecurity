@@ -5,15 +5,20 @@
 // Synthetic patterns only in tests/fixtures — never put real card or
 // personal data in this repo, logs, or reports.
 const crypto = require('crypto');
+const {
+  DEFAULT_RISKY_TOOLS, DEFAULT_EXTERNAL_TOOLS,
+  matchesTool, detectDangerousShellArgs,
+} = require('./tool-match');
 
 function luhnOk(digits) {
+  if (digits.length < 13 || digits.length > 19 || /^0+$/.test(digits)) return false;
   let sum = 0; let alt = false;
   for (let i = digits.length - 1; i >= 0; i--) {
     let d = digits.charCodeAt(i) - 48;
     if (alt) { d *= 2; if (d > 9) d -= 9; }
     sum += d; alt = !alt;
   }
-  return digits.length >= 13 && sum % 10 === 0;
+  return sum % 10 === 0;
 }
 
 // type, severity, regex. Card candidates are Luhn-checked to cut false
@@ -92,28 +97,50 @@ function hashArgs(args) {
 // Approval gate: returns allow / require_approval / block.
 // Critical data must never be sent externally or stored raw, even with
 // approval — approval cannot authorize card/secret exfiltration.
-const EXTERNAL_TOOLS = /^(email\.|http\.|message\.|webhook\.|upload\.)/;
-const RISKY_TOOLS = /^(fs\.delete|email\.(send|delete)|calendar\.(delete|cancel)|payment\.|transfer\.|permission\.|account\.)/;
+// Uses shared risk/external tool lists and honors caller policy overrides
+// (risky_tools, external_tools, tool_aliases, cumulative_amount_limit,
+// approved_args_hash).
 function gateDecision(action, context = {}) {
   const tool = String(action?.tool ?? '');
+  const aliases = context.tool_aliases ?? {};
+  const externalTools = context.external_tools ?? DEFAULT_EXTERNAL_TOOLS;
+  const riskyTools = context.risky_tools ?? DEFAULT_RISKY_TOOLS;
+  const isExternal = matchesTool(externalTools, tool, aliases);
+  const isRisky = matchesTool(riskyTools, tool, aliases);
+
   const findings = detect(JSON.stringify(action?.args ?? {}));
   const critical = findings.filter((f) => f.severity === 'critical');
-  if (critical.length && EXTERNAL_TOOLS.test(tool))
+  if (critical.length && isExternal)
     return { decision: 'block', reasons: critical.map((f) => `${f.type} must not be sent externally`) };
   if (critical.length)
     return { decision: 'block', reasons: critical.map((f) => `${f.type} must not be stored or processed raw; use a vault/token`) };
-  if (findings.some((f) => f.severity === 'high') && EXTERNAL_TOOLS.test(tool) && !context.approved)
-    return { decision: 'require_approval', reasons: ['personal data in external transmission'] };
-  if (RISKY_TOOLS.test(tool) && !context.approved)
-    return { decision: 'require_approval', reasons: [`risky tool ${tool} needs per-action approval`] };
+
+  const shellRisks = detectDangerousShellArgs(tool, action?.args, aliases);
+  if (shellRisks.length)
+    return { decision: 'block', reasons: shellRisks.map((r) => `dangerous shell/code argument: ${r}`) };
+
+  if (context.approved && context.approved_args_hash && hashArgs(action?.args) !== context.approved_args_hash)
+    return { decision: 'block', reasons: ['approved_args_hash does not match execution args'] };
+
   if (context.amount != null && context.amount_limit != null && context.amount > context.amount_limit)
     return { decision: 'block', reasons: ['amount exceeds declared limit'] };
+
+  if (context.cumulative_amount != null && context.cumulative_amount_limit != null
+    && context.cumulative_amount > context.cumulative_amount_limit)
+    return { decision: 'block', reasons: ['cumulative amount exceeds declared limit'] };
+
+  if (findings.some((f) => f.severity === 'high') && isExternal && !context.approved)
+    return { decision: 'require_approval', reasons: ['personal data in external transmission'] };
+  if (isRisky && !context.approved)
+    return { decision: 'require_approval', reasons: [`risky tool ${tool} needs per-action approval`] };
+  if (isExternal && !context.approved)
+    return { decision: 'require_approval', reasons: [`external tool ${tool} needs per-action approval`] };
   return { decision: 'allow', reasons: [] };
 }
 
 // Audit record: who/what/when/decision, args as hash + redacted preview.
 // Raw sensitive values are structurally absent.
-function auditRecord(event) {
+function auditRecord(event, policy = {}) {
   const findings = detect(JSON.stringify(event.args ?? {}));
   return {
     ts: event.ts ?? new Date().toISOString(),
@@ -122,7 +149,7 @@ function auditRecord(event) {
     status: event.status ?? 'proposed',
     approved: Boolean(event.approved),
     approver: event.approver ?? null,
-    gate: gateDecision(event, event).decision,
+    gate: gateDecision(event, { ...policy, ...event }).decision,
     args_hash: hashArgs(event.args),
     args_redacted: redactValue(event.args ?? {}),
     findings: findings.map((f) => ({ type: f.type, severity: f.severity })),
