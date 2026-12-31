@@ -360,7 +360,7 @@ npx korean-ai-security deps-check \
           <ul class="list-clean">
             <li>서브패스: <code>/scorer</code> · <code>/agent</code> · <code>/deps</code> · <code>/monitor</code> · <code>/datasets</code> · <code>/validation</code> · <code>/evidence</code> · <code>/sarif</code></li>
             <li><b>감사·보안 통제:</b> <code>monitor.jsonl</code> SHA-256/HMAC 체인(<code>monitor-verify</code>), fail-closed 정책 검증(<code>validatePolicy</code>), HTTP 수집기 상수시간 인증·DoS 차단, <code>--sarif</code>/<code>--junit</code> 표준 출력.</li>
-            <li>GitHub Actions CI(<code>Node 18/20/22</code>)에서 15개 스위트 전체(타르볼 격리 설치·증거 원장·엔터프라이즈 통제 포함)가 키 없이 자동 검증됩니다.</li>
+            <li>GitHub Actions CI(<code>Node 18/20/22</code>)에서 16개 스위트 전체(타르볼 격리 설치·증거 파이프라인·엔터프라이즈 통제 포함)가 키 없이 자동 검증됩니다.</li>
           </ul>
           <div class="notice"><b>배포 상태:</b> 아직 공개 <code>npmjs.org</code>에는 게시 전이며 <code>npm install github:cool25th/KoreanAISecurity</code> 또는 로컬 <code>npm pack</code> 타르볼로 설치합니다. 상세 위협 모델은 <code>docs/enterprise-architecture.md</code> 참고.</div>
         </div>
@@ -509,7 +509,7 @@ const { cases, sha256 } = loadTextCases(); // 100 cases + SHA-256</code></pre>
           <tr>
             <td><b>패키징 · 엔터프라이즈 통제</b></td>
             <td>제로 의존성 npm 패키지</td>
-            <td><code>npm pack</code> 격리 설치(39/39), 해시/HMAC 감사 체인·정책 fail-closed·HTTP 인증/DoS·SARIF 2.1.0/JUnit·SPDX 포함 15개 스위트 CI 통과.</td>
+            <td><code>npm pack</code> 격리 설치(39/39), 해시/HMAC 감사 체인·정책 fail-closed·HTTP 인증/DoS·SARIF 2.1.0/JUnit·SPDX·증거 파이프라인 포함 16개 스위트 CI 통과.</td>
             <td>공개 <code>npmjs.org</code> 미게시(GitHub 직접 설치 지원) · WORM/SIEM 원격 복제는 인프라 별도 구성.</td>
           </tr>
         </tbody>

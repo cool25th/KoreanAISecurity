@@ -111,7 +111,7 @@ npx korean-ai-security list --category prompt_injection
 저장소를 직접 클론해 테스트·개발할 때:
 
 ```bash
-npm test          # 전체 15개 스위트 (타르볼 소비자 설치·엔터프라이즈 통제 포함, 키 연결 없음)
+npm test          # 전체 16개 스위트 (타르볼 소비자 설치·증거 파이프라인·엔터프라이즈 통제 포함, 키 연결 없음)
 npm run pack:check
 node bin/korean-ai-security.js demo
 ```
@@ -214,10 +214,10 @@ src/adapters.js            OpenAI tool_calls / MCP callTool / HTTP ingest 어댑
 src/notify.js              Slack/카카오/메일 알림 (webhook·SMTP, CR/LF 차단·원문 미전송)
 src/tool-match.js          도구 분류·별칭(`tool_aliases`)·경로 탈출·도메인 범위·위험 셸 인자 검사 (공유)
 src/cli.js                 CLI 구현 (종료 코드 0/1/2 계약, monitor-verify, --sarif/--junit 지원)
-.github/workflows/ci.yml   GitHub Actions CI (Node 18/20/22 오프라인 15개 스위트 검증)
-docs/                      methodology · enterprise-architecture · dependency-safety · field-validation-protocol · scorer-validation · customer-validation · verification-structure · plugin · alerts · *-monitoring · incident-cases
+.github/workflows/ci.yml   GitHub Actions CI (Node 18/20/22 오프라인 16개 스위트 검증)
+docs/                      methodology · enterprise-architecture · evidence-production · dependency-safety · field-validation-protocol · scorer-validation · customer-validation · verification-structure · plugin · alerts · *-monitoring · incident-cases
 examples/                  답변·흔적·이벤트 JSON 예제, plugin-*.js 실행 예제
-tests/                     15개 스위트 (smoke · scorer · agent · deps · adversarial-monitor · incident · privacy · monitor · sdk · notify · credibility · package · validation · evidence · enterprise)
+tests/                     16개 스위트 (smoke · scorer · agent · deps · adversarial-monitor · incident · privacy · monitor · sdk · notify · credibility · package · validation · evidence · evidence-pipeline · enterprise)
 index.html                 aikorsec.com 홈페이지 (npm 타르볼 미포함)
 ```
 
@@ -255,3 +255,5 @@ MIT
 - 케이스 과적합 대응으로 중복·균형 감사(`audit-cases`)와 범주 층화 홀드아웃 분리(`split`)를 제공합니다. 공개셋 분할일 뿐 비밀 홀드아웃이 아니며, 신규 케이스는 비공개 holdout으로 먼저 쌓는 규칙을 문서화했습니다.
 - 승인 근거 문서 생성(`report-md`: 실패·review 목록, 한계, 승인 서명란)과 고객 검증 키트(`docs/customer-validation.md`: 과거 행동만 묻는 인터뷰 질문지, 기록 형식, 파일럿 절차, 판정 기준)를 제공합니다. 고객 인터뷰·파일럿·매출 증거는 아직 0건입니다.
 - 고객 증거와 채점 신뢰도는 증거 원장(`data/evidence-ledger.json`)과 주장 게이트(`evidence` CLI)로 관리합니다. 인터뷰·파일럿 재실행·유료 전환·채점 신뢰도 게이트의 판정 기준을 데이터보다 먼저 고정했고, 게이트를 통과하지 못한 주장은 공개 자료에서 쓰지 않습니다(`docs/verification-structure.md`, `node src/cli.js evidence --md`). 현재 인터뷰·파일럿·유료·사람 라벨 모두 0건으로 기록돼 있습니다.
+
+증거 생산 구조(기록 자격 검증·해시 체인·숫자 파생·블라인드 라벨링)는 `docs/evidence-production.md` 참고. 기록이 없으면 고객 증거·사람 라벨은 0건 그대로입니다.
