@@ -2,7 +2,15 @@
 // Adapters: plug the monitor into common assistant tool-calling shapes
 // without taking a dependency on any vendor SDK. No API keys involved —
 // these wrap the tool-execution side that already runs in your process.
+const crypto = require('crypto');
 const { createMonitor, MonitorBlockedError } = require('./sdk');
+
+function timingSafeEqualStr(a, b) {
+  const ba = Buffer.from(String(a ?? ''), 'utf8');
+  const bb = Buffer.from(String(b ?? ''), 'utf8');
+  if (ba.length !== bb.length) return false;
+  return crypto.timingSafeEqual(ba, bb);
+}
 
 function parseArgs(raw) {
   if (raw && typeof raw === 'object') return raw;
@@ -65,27 +73,64 @@ function wrapCallTool(callTool, monitorOrOptions, optsByTool = {}) {
 
 // Node http ingest endpoint: POST a JSON event (or { events: [...] }) and
 // it is recorded + checked. Response: { verdict, anomalies } with types
-// only — never echoes raw input. Put this behind your own auth/gateway;
-// it is a local collection point, not a public API.
-function createIngestHandler(monitorOrOptions, { maxBytes = 64 * 1024 } = {}) {
+// only — never echoes raw input. Supports optional constant-time bearer /
+// x-api-key authentication (authToken), strict content-type check, and
+// immediate stream abort on payload > maxBytes (DoS protection).
+function createIngestHandler(monitorOrOptions, { maxBytes = 64 * 1024, authToken = null } = {}) {
   const monitor = monitorOrOptions?.record ? monitorOrOptions
     : createMonitor(monitorOrOptions);
+  const secHeaders = {
+    'content-type': 'application/json',
+    'x-content-type-options': 'nosniff',
+    'cache-control': 'no-store',
+  };
   return function ingestHandler(req, res) {
-    if (req.method !== 'POST') { res.writeHead(405); res.end(); return; }
-    let size = 0; const chunks = [];
-    req.on('data', (c) => { size += c.length; if (size <= maxBytes) chunks.push(c); });
+    if (req.method !== 'POST') { res.writeHead(405, secHeaders); res.end(JSON.stringify({ error: 'method not allowed' })); return; }
+    if (authToken) {
+      const authHeader = String(req.headers?.authorization ?? '');
+      const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+      const apiKey = String(req.headers?.['x-api-key'] ?? '').trim();
+      const provided = bearer || apiKey;
+      if (!provided || !timingSafeEqualStr(provided, authToken)) {
+        res.writeHead(401, secHeaders);
+        res.end(JSON.stringify({ error: 'unauthorized' }));
+        return;
+      }
+    }
+    const ct = req.headers?.['content-type'];
+    if (ct && !String(ct).toLowerCase().includes('application/json')) {
+      res.writeHead(415, secHeaders);
+      res.end(JSON.stringify({ error: 'content-type must be application/json' }));
+      return;
+    }
+    let size = 0; let aborted = false; const chunks = [];
+    req.on('error', () => {
+      aborted = true;
+      if (!res.writableEnded) { res.writeHead(400, secHeaders); res.end(JSON.stringify({ error: 'request error' })); }
+    });
+    req.on('data', (c) => {
+      if (aborted) return;
+      size += c.length;
+      if (size > maxBytes) {
+        aborted = true;
+        res.writeHead(413, secHeaders);
+        res.end(JSON.stringify({ error: 'payload too large' }));
+        if (typeof req.destroy === 'function') req.destroy();
+        return;
+      }
+      chunks.push(c);
+    });
     req.on('end', () => {
-      if (size > maxBytes) { res.writeHead(413); res.end(); return; }
+      if (aborted || res.writableEnded) return;
       let parsed;
       try { parsed = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
-      catch { res.writeHead(400, { 'content-type': 'application/json' });
+      catch { res.writeHead(400, secHeaders);
         res.end(JSON.stringify({ error: 'invalid json' })); return; }
       const events = Array.isArray(parsed) ? parsed : (parsed.events ?? [parsed]);
       const anomalies = [];
       for (const e of events) anomalies.push(...monitor.record(e).anomalies);
       const { summary } = monitor.report();
-      res.writeHead(summary.verdict === 'alert' ? 422 : 200,
-        { 'content-type': 'application/json' });
+      res.writeHead(summary.verdict === 'alert' ? 422 : 200, secHeaders);
       res.end(JSON.stringify({ verdict: summary.verdict,
         events: summary.events,
         anomalies: anomalies.map((a) => ({ type: a.type, severity: a.severity, tool: a.tool })) }));

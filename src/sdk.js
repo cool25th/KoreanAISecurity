@@ -33,7 +33,14 @@ const asFn = (v, fallback) => (typeof v === 'function' ? v : () => (v ?? fallbac
 
 function createMonitor(options = {}) {
   const policy = options.policy ?? {};
+  const policyCheck = monitorCore.validatePolicy(policy);
+  if (!policyCheck.ok) {
+    throw new TypeError(`invalid monitor policy: ${policyCheck.errors.join('; ')}`);
+  }
   const logPath = options.logPath ?? null;
+  const hmacKey = options.hmacKey ?? null;
+  const maxMemoryRecords = Number.isInteger(options.maxMemoryRecords) && options.maxMemoryRecords > 0
+    ? options.maxMemoryRecords : 10000;
   const actor = options.actor ?? 'agent';
   const sessionId = options.session_id ?? options.sessionId ?? null;
   const enforce = Boolean(options.enforce);
@@ -42,26 +49,37 @@ function createMonitor(options = {}) {
   // Alert delivery (Slack/Kakao/...): pass a notifier from
   // createNotifier()/notifierFromEnv(), or { channels: [...] }.
   // Fire-and-forget so alerting never blocks or breaks the agent;
-  // await flushNotifications() before shutdown/tests.
+  // pending promises self-prune on settlement to prevent memory leaks.
   const notifier = !options.notify ? null
     : typeof options.notify.notify === 'function' ? options.notify
     : createNotifier(options.notify);
-  const pendingNotifications = [];
+  const pendingNotifications = new Set();
+  const completedBatch = [];
   function queueNotification(anomalies, summary) {
     if (!notifier || !anomalies.length) return;
     const p = Promise.resolve()
       .then(() => notifier.notify(anomalies, summary))
       .catch(() => ({ sent: false, results: [] }));
-    pendingNotifications.push(p);
+    pendingNotifications.add(p);
+    p.then((res) => {
+      pendingNotifications.delete(p);
+      completedBatch.push(res);
+      if (completedBatch.length > 200) completedBatch.shift();
+    });
   }
   const records = [];
+  const chainState = logPath
+    ? monitorCore.readTailChainState(logPath)
+    : { seq: 0, prev_hash: monitorCore.GENESIS_HASH };
 
   // Record one action event. Returns { record, anomalies, summary } where
   // anomalies are those attributed to this event (by args_hash + ts).
   function record(event = {}) {
     const [rec] = monitorCore.ingest(
-      { actor, session_id: sessionId, ...event }, logPath, policy);
+      { actor, session_id: sessionId, ...event }, logPath, policy,
+      { chainState, hmacKey });
     records.push(rec);
+    if (records.length > maxMemoryRecords) records.shift();
     if (sink) { try { sink(rec); } catch { /* sink must not break the agent */ } }
     const allAnomalies = monitorCore.detectAnomalies(records, policy);
     const anomalies = allAnomalies
@@ -209,13 +227,18 @@ function createMonitor(options = {}) {
   }
 
   async function flushNotifications() {
-    const pending = pendingNotifications.splice(0);
-    return Promise.all(pending);
+    const inFlight = [...pendingNotifications];
+    await Promise.all(inFlight);
+    return completedBatch.splice(0);
+  }
+
+  function verifyLog() {
+    return monitorCore.verifyAuditLog(logPath ?? records, { hmacKey });
   }
 
   return {
     record, check, wrapTool, wrapTools, report, notifyReport,
-    flushNotifications, records: () => [...records], policy,
+    flushNotifications, verifyLog, records: () => [...records], policy,
   };
 }
 

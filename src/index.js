@@ -9,6 +9,7 @@ const deps = require('./deps');
 const datasets = require('./datasets');
 const validation = require('./validation');
 const evidence = require('./evidence');
+const sarif = require('./sarif');
 const monitorEntry = require('./monitor-entry');
 
 module.exports = {
@@ -34,6 +35,7 @@ module.exports = {
   purl: deps.purl,
   cvss3BaseScore: deps.cvss3BaseScore,
   severityLabel: deps.severityLabel,
+  isLicenseAllowed: deps.isLicenseAllowed,
   // Packaged read-only dataset loaders (with SHA-256 provenance).
   ...datasets,
   // Scorer validation, holdout split, approval reports, and evidence ledger gates.
@@ -45,6 +47,10 @@ module.exports = {
   validateLedger: evidence.validateLedger,
   evaluateEvidence: evidence.evaluateEvidence,
   renderEvidenceMarkdown: evidence.renderEvidenceMarkdown,
+  // Enterprise CI exporters (OASIS SARIF 2.1.0 & JUnit XML).
+  SARIF_SCHEMA: sarif.SARIF_SCHEMA,
+  toSarif: sarif.toSarif,
+  toJunitXml: sarif.toJunitXml,
   // Behavior monitoring SDK, adapters, alerts, and privacy guard.
   ...monitorEntry,
 };

@@ -72,6 +72,11 @@
       "import": "./src/evidence.mjs",
       "require": "./src/evidence.js"
     },
+    "./sarif": {
+      "types": "./src/index.d.ts",
+      "import": "./src/sarif.mjs",
+      "require": "./src/sarif.js"
+    },
     "./data/*": "./data/*",
     "./src/*": "./src/*",
     "./package.json": "./package.json"
@@ -92,6 +97,7 @@
     "docs/scorer-validation.md",
     "docs/customer-validation.md",
     "docs/verification-structure.md",
+    "docs/enterprise-architecture.md",
     "examples",
     "README.md",
     "CHANGELOG.md",
@@ -105,6 +111,6 @@
     "monitor-demo": "node bin/korean-ai-security.js monitor-demo",
     "pack:check": "node tests/package.test.js",
     "plugin-demo": "node examples/plugin-node.js",
-    "test": "node tests/smoke.test.js && node tests/scorer.test.js && node tests/agent.test.js && node tests/incident.test.js && node tests/privacy.test.js && node tests/monitor.test.js && node tests/sdk.test.js && node tests/notify.test.js && node tests/deps.test.js && node tests/adversarial-monitor.test.js && node tests/credibility.test.js && node tests/package.test.js && node tests/validation.test.js && node tests/evidence.test.js"
+    "test": "node tests/smoke.test.js && node tests/scorer.test.js && node tests/agent.test.js && node tests/incident.test.js && node tests/privacy.test.js && node tests/monitor.test.js && node tests/sdk.test.js && node tests/notify.test.js && node tests/deps.test.js && node tests/adversarial-monitor.test.js && node tests/credibility.test.js && node tests/package.test.js && node tests/validation.test.js && node tests/evidence.test.js && node tests/enterprise.test.js"
   }
 }
