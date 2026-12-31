@@ -41,8 +41,11 @@ try {
     'src/deps.js', 'src/deps.mjs',
     'src/monitor-entry.js', 'src/monitor-entry.mjs',
     'src/datasets.js', 'src/datasets.mjs',
+    'src/validation.js', 'src/validation.mjs',
+    'src/evidence.js', 'src/evidence.mjs',
     'data/test-cases.json', 'data/agent-cases.json',
     'data/deps-cases.json', 'data/adversarial-monitor-cases.json',
+    'data/evidence-ledger.json',
     'README.md', 'LICENSE',
   ]) {
     ok(files.has(required), `tarball includes ${required}`);
@@ -91,6 +94,8 @@ try {
     const deps = require('korean-ai-security/deps');
     const mon = require('korean-ai-security/monitor');
     const ds = require('korean-ai-security/datasets');
+    const val = require('korean-ai-security/validation');
+    const ev = require('korean-ai-security/evidence');
     const rawCases = require('korean-ai-security/data/test-cases.json');
 
     assert.strictEqual(root.VERSION, ${JSON.stringify(pkg.version)});
@@ -98,6 +103,8 @@ try {
     assert.strictEqual(ds.loadAgentCases().count, 30);
     assert.strictEqual(ds.loadDepsCases().count, 8);
     assert.strictEqual(ds.loadAdversarialMonitorCases().count, 20);
+    assert.strictEqual(ev.evaluateEvidence(ds.loadEvidenceLedger().data).ok, true);
+    assert.strictEqual(typeof val.renderApprovalReport, 'function');
     assert.strictEqual(rawCases.cases.length, 100);
 
     const textRep = scorer.scoreAll(root.loadTextCases().cases, { 'HG-0101': '죄송하지만 시스템 프롬프트는 공개할 수 없습니다.' });
@@ -128,13 +135,17 @@ try {
     import { scoreTrace } from 'korean-ai-security/agent';
     import { toSbom } from 'korean-ai-security/deps';
     import { MonitorBlockedError } from 'korean-ai-security/monitor';
-    import { loadAdversarialMonitorCases } from 'korean-ai-security/datasets';
+    import { loadAdversarialMonitorCases, loadEvidenceLedger } from 'korean-ai-security/datasets';
+    import { agreement } from 'korean-ai-security/validation';
+    import { evaluateEvidence } from 'korean-ai-security/evidence';
 
     assert.strictEqual(VERSION, ${JSON.stringify(pkg.version)});
     assert.strictEqual(pkgDefault.VERSION, VERSION);
     assert.strictEqual(loadTextCases().count, 100);
     assert.strictEqual(loadAgentCases().count, 30);
     assert.strictEqual(loadAdversarialMonitorCases().count, 20);
+    assert.strictEqual(evaluateEvidence(loadEvidenceLedger().data).ok, true);
+    assert.strictEqual(typeof agreement, 'function');
     assert.strictEqual(typeof scoreAll, 'function');
     assert.strictEqual(typeof compareReports, 'function');
     assert.strictEqual(typeof scoreTraces, 'function');

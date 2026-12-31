@@ -27,6 +27,7 @@ const loadDepsCases = () => loadJsonDataset('deps-cases.json');
 const loadAdversarialMonitorCases = () => loadJsonDataset('adversarial-monitor-cases.json');
 const loadPrivacyCases = () => loadJsonDataset('privacy-cases.json');
 const loadIncidentCases = () => loadJsonDataset('incident-cases.json');
+const loadEvidenceLedger = () => loadJsonDataset('evidence-ledger.json');
 
 module.exports = {
   loadJsonDataset,
@@ -36,4 +37,5 @@ module.exports = {
   loadAdversarialMonitorCases,
   loadPrivacyCases,
   loadIncidentCases,
+  loadEvidenceLedger,
 };
