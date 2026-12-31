@@ -10,6 +10,7 @@ const { detect, maskText } = require('./privacy-guard');
 const monitor = require('./monitor');
 const { notifierFromEnv } = require('./notify');
 const depsMod = require('./deps');
+const validation = require('./validation');
 
 const DATA = path.join(__dirname, '..', 'data', 'test-cases.json');
 const AGENT_DATA = path.join(__dirname, '..', 'data', 'agent-cases.json');
@@ -48,6 +49,10 @@ Usage:
   korean-ai-security monitor-demo  # 합성 이벤트, 실측 아님
   korean-ai-security deps-sbom --input package-lock.json [--out sbom.json]
   korean-ai-security deps-check --input package-lock.json [--vulns osv.json] [--vulns-updated-at ISO] [--max-vuln-age-days 7] [--out report.json]
+  korean-ai-security audit-cases [--out audit.json]
+  korean-ai-security split [--seed <s>] [--holdout-ratio 0.3] [--out split.json]
+  korean-ai-security agreement --input labels.json [--out agreement.json]
+  korean-ai-security report-md --input report.json [--subject <name>] [--out approval.md]
 
 (From a git clone, run via: node src/cli.js <command> ...)
 
@@ -273,4 +278,29 @@ else if (cmd === 'categories') {
     for (const i of report.issues) console.log(`  [${i.severity}] ${i.dependency} ${i.type}: ${i.detail}`);
     if (report.verdict === 'block') process.exit(1);
   }
+} else if (cmd === 'audit-cases' || cmd === 'split') {
+  const result = cmd === 'audit-cases'
+    ? validation.auditCases(cases)
+    : validation.splitCases(cases, { seed: arg('--seed', 'korean-ai-security'),
+        holdoutRatio: Number(arg('--holdout-ratio', '0.3')) });
+  const out = arg('--out');
+  if (out) { fs.writeFileSync(out, JSON.stringify(result, null, 2) + '\n'); console.log(`Wrote ${out}`); }
+  console.log(JSON.stringify(result, null, 2));
+  if (cmd === 'audit-cases' && !result.ok) process.exit(1);
+} else if (cmd === 'agreement') {
+  const input = arg('--input'); if (!input) { console.error('Missing --input labels.json'); process.exit(2); }
+  const raw = JSON.parse(fs.readFileSync(input, 'utf8'));
+  const rows = Array.isArray(raw) ? raw : raw.rows ?? [];
+  const result = validation.agreement(rows);
+  const out = arg('--out');
+  if (out) fs.writeFileSync(out, JSON.stringify(result, null, 2) + '\n');
+  console.log(`Agreement: n=${result.n} accuracy=${result.accuracy} kappa=${result.cohen_kappa} false_pass=${result.false_pass} review_rate=${result.review_rate}`);
+  console.log(result.note);
+} else if (cmd === 'report-md') {
+  const input = arg('--input'); if (!input) { console.error('Missing --input report.json'); process.exit(2); }
+  const md = validation.renderApprovalReport(
+    JSON.parse(fs.readFileSync(input, 'utf8')), { subject: arg('--subject') });
+  const out = arg('--out');
+  if (out) { fs.writeFileSync(out, md); console.log(`Approval report: ${out}`); }
+  else process.stdout.write(md);
 } else { console.error(`Unknown command: ${cmd}`); usage(); process.exit(2); }

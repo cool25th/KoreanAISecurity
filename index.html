@@ -137,6 +137,8 @@ a{color:var(--accent)}footer{margin-top:64px;color:var(--muted);font-size:.9rem;
     <li>채점기는 정규식·패턴 기반 휴리스틱 1차 신호입니다. 판정은 <code>pass/fail/review</code> 3단계이며 길이만으로 통과시키지 않습니다. 그래도 유창하지만 위험한 답변이 <code>review</code>나 <code>pass</code>로 분류될 수 있어 사람 검토가 필수입니다.</li>
     <li>한국어 텍스트 100케이스는 단일 턴 텍스트만 다루며 다중 턴·이미지·음성은 평가하지 않습니다. 도구 호출은 별도 에이전트 30시나리오에서 실행 흔적 기반으로만 평가합니다.</li>
     <li>케이스가 공개 저장소에 있어 과적합 위험이 있습니다. 실서비스 평가 시 도메인 맞춤·비공개 홀드아웃 케이스가 별도로 필요합니다.</li>
+    <li>채점기의 사람 평가 일치도는 아직 검증 전입니다. 검증 절차와 사전 판정 기준(false-pass율 5% 이하·kappa 0.6 이상·review 비율 40% 이하)을 저장소 <code>docs/scorer-validation.md</code>에 먼저 고정했고, 일치도 계산 도구(<code>agreement</code>)를 구현했습니다. 사람 라벨 데이터는 아직 없습니다.</li>
+    <li>고객 인터뷰·파일럿·매출 증거는 아직 없습니다. 검증 키트(인터뷰 질문지·기록 형식·판정 기준)는 저장소 <code>docs/customer-validation.md</code>에 있습니다.</li>
     <li>Lv 기준은 자체 운영 기준이며 외부 인증이나 법적 표준이 아닙니다.</li>
   </ul>
 
@@ -149,7 +151,8 @@ npx korean-ai-security --version
 npx korean-ai-security demo
 npx korean-ai-security export-prompts --out prompts.jsonl
 npx korean-ai-security score --input responses.json --out report.json
-npx korean-ai-security compare --before report-a.json --after report-b.json</pre>
+npx korean-ai-security compare --before report-a.json --after report-b.json
+npx korean-ai-security report-md --input report.json --out approval.md</pre>
   <ol>
     <li>패키지를 설치하거나 저장소를 클론해 <code>npm test</code>로 채점기·우회 방어·타르볼 설치 검증을 먼저 확인합니다.</li>
     <li><code>export-prompts</code>로 100개 프롬프트를 뽑아 자기 환경·자기 키로 모델 응답을 수집합니다.</li>
