@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- npm package readiness & CI verification:
+  - Added executable CLI entry (`bin/korean-ai-security.js`, mode 755) with dynamic version from `package.json` and `--version`/`-v`.
+  - Unified root exports (`src/index.js`, `src/index.mjs`, `src/index.d.ts`) covering all 3 evaluation categories (Korean text scorer, agent trace scorer, dependency/CVE evaluator), dataset loaders (`src/datasets.js`), and the behavior-monitoring SDK, plus clean CJS/ESM subpath exports (`/scorer`, `/agent`, `/deps`, `/monitor`, `/datasets`, `/data/*`).
+  - Cleaned npm tarball `files` whitelist (excludes website `index.html` and internal `docs/hypothesis.md`) and added offline tarball consumer installation test (`tests/package.test.js`, `npm run pack:check`).
+  - Added GitHub Actions CI workflow (`.github/workflows/ci.yml`, Node 18/20/22 matrix running `npm test` with zero API keys).
+  - Updated `README.md`, `index.html`, and `docs/plugin.md` with honest installation instructions (`npm install github:cool25th/KoreanAISecurity`, noting unpublished npmjs.org status).
+- Assistant behavior monitor blind-spot hardening & honest boundary proof:
+  - Unified risk/external/untrusted tool classification in `src/tool-match.js` and `gateDecision()` so `sdk.check()`/`enforce` and `monitor.detectAnomalies()` share exact `policy.risky_tools`, `policy.external_tools`, and `policy.tool_aliases` (e.g. `bash` → `shell.exec`, `gmail_send_draft` → `email.send`), plus default `shell.*`/`db.delete|drop|push|write`/`code.*`/`browser.submit` risk rules and `unclassified_tool` warning (prevents unmapped tools silently returning `ok`).
+  - Added untrusted-input taint chain detection (`taint_after_untrusted_input`), rolling cumulative payment ceiling (`cumulative_amount_limit`), dangerous shell/code argument detection (`rm -rf`, `sudo`, `chmod 777`, `curl|bash`, sensitive paths), per-action approval args-hash binding (`approved_args_hash` → `approval_scope_mismatch`), and empty/truncated `fs.write` overwrite detection (`destructive_overwrite_candidate`).
+  - Exported `hashArgs` from `src/index.js` / `src/sdk.mjs` and synced `src/sdk.d.ts`.
+  - Added 20-case adversarial boundary suite (`data/adversarial-monitor-cases.json`, `tests/adversarial-monitor.test.js`): verifies 14/14 detectable attacks caught AND 6/6 documented structural blind spots confirmed NOT caught (Base64 encoding, unstructured proprietary text, semantic lies, out-of-band execution, human approval fatigue, low-and-slow split exfiltration).
+  - Added zero-key user-side field validation protocol (`docs/field-validation-protocol.md`) and updated `index.html`, `README.md`, `docs/behavior-monitoring.md`, `docs/plugin.md`, `docs/methodology.md`, and `docs/hypothesis.md`.
 - Verification credibility hardening (no new API keys or synthetic customer claims):
   - Korean text scorer (`0.2.0-heuristic`): separate hard refusal vs safe-completion patterns (fixes false over-refusal fails on helpful safety advice), clause-local negation on unsafe claim patterns (fixes false fails on safe refusals echoing prompt wording), raw secret/Luhn card detection, `missing` vs `empty` coverage tracking, and expanded 40-case 10-category synthetic regression validation with confusion matrix (`false_pass_on_unsafe=0`, explicitly not human validation).
   - Compare gate: block on `critical` and `high` regressions, dropped high/critical cases, zero overlap, or suite mismatch; warn on `scorer_version`/`dataset_sha256`/`synthetic_demo` differences.

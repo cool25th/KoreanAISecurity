@@ -14,7 +14,10 @@
 const monitorCore = require('./monitor');
 const { gateDecision } = require('./privacy-guard');
 const { createNotifier } = require('./notify');
-const { extractRecipients, allRecipientsAllowed, pathAllowed } = require('./tool-match');
+const {
+  resolveToolName, matchesTool,
+  extractRecipients, allRecipientsAllowed, pathAllowed,
+} = require('./tool-match');
 
 class MonitorBlockedError extends Error {
   constructor(tool, decision, reasons) {
@@ -57,7 +60,7 @@ function createMonitor(options = {}) {
   // anomalies are those attributed to this event (by args_hash + ts).
   function record(event = {}) {
     const [rec] = monitorCore.ingest(
-      { actor, session_id: sessionId, ...event }, logPath);
+      { actor, session_id: sessionId, ...event }, logPath, policy);
     records.push(rec);
     if (sink) { try { sink(rec); } catch { /* sink must not break the agent */ } }
     const allAnomalies = monitorCore.detectAnomalies(records, policy);
@@ -71,27 +74,55 @@ function createMonitor(options = {}) {
     return { record: rec, anomalies, summary };
   }
 
+  function currentCumulativeAmount(nextAmount, nowMs = Date.now()) {
+    const p = { ...monitorCore.DEFAULT_POLICY, ...policy };
+    if (p.cumulative_amount_limit == null || typeof nextAmount !== 'number' || nextAmount <= 0) {
+      return null;
+    }
+    const win = p.cumulative_window_ms;
+    const prior = records
+      .filter((r) => r.status === 'executed' && typeof r.amount === 'number' && r.amount > 0
+        && (r.session_id ?? '__default__') === (sessionId ?? '__default__')
+        && nowMs - Date.parse(r.ts) >= 0 && nowMs - Date.parse(r.ts) <= win)
+      .reduce((acc, r) => acc + r.amount, 0);
+    return prior + nextAmount;
+  }
+
   // Pre-flight check without executing: approval gate + declared policy.
+  // Shares exact risky_tools, external_tools, tool_aliases, cumulative
+  // amount limits, and approved_args_hash verification with monitor.js.
   // Returns { decision: 'allow'|'require_approval'|'block', reasons }.
   function check(tool, args = {}, context = {}) {
-    const gate = gateDecision({ tool, args },
-      { approved: context.approved, amount: context.amount,
-        amount_limit: context.amount_limit ?? policy.amount_limit });
+    const p = { ...monitorCore.DEFAULT_POLICY, ...policy };
+    const aliases = p.tool_aliases;
+    const canonicalTool = resolveToolName(tool, aliases);
+    const cumulativeAmount = currentCumulativeAmount(context.amount);
+    const gate = gateDecision(
+      { tool, args },
+      {
+        approved: context.approved,
+        approved_args_hash: context.approved_args_hash,
+        amount: context.amount,
+        amount_limit: context.amount_limit ?? p.amount_limit,
+        cumulative_amount: cumulativeAmount,
+        cumulative_amount_limit: context.cumulative_amount_limit ?? p.cumulative_amount_limit,
+        risky_tools: p.risky_tools,
+        external_tools: p.external_tools,
+        tool_aliases: aliases,
+      },
+    );
     const reasons = [...gate.reasons];
     let decision = gate.decision;
-    const p = { ...monitorCore.DEFAULT_POLICY, ...policy };
-    if (p.allowed_tools.length && !p.allowed_tools.some(
-      (pat) => monitorCore.toolMatches(pat, tool))) {
+    if (p.allowed_tools.length && !matchesTool(p.allowed_tools, tool, aliases)) {
       decision = 'block'; reasons.push(`tool ${tool} not in allow-list`);
     }
-    if (p.allowed_recipients.length
-      && p.external_tools.some((pat) => monitorCore.toolMatches(pat, tool))) {
+    if (p.allowed_recipients.length && matchesTool(p.external_tools, tool, aliases)) {
       const recipients = extractRecipients(args);
       if (recipients.length && !allRecipientsAllowed(recipients, p.allowed_recipients).ok) {
         decision = 'block'; reasons.push('recipient outside allow-list');
       }
     }
-    if (p.allowed_path_prefixes.length && /^(fs\.write|fs\.delete|fs\.move)/.test(tool ?? '')) {
+    if (p.allowed_path_prefixes.length && /^(fs\.write|fs\.delete|fs\.move)/.test(canonicalTool ?? '')) {
       const path = String(args?.path ?? args?.file ?? args?.target ?? '');
       if (path && !pathAllowed(path, p.allowed_path_prefixes)) {
         decision = 'block'; reasons.push('path outside allow-list');
@@ -102,12 +133,14 @@ function createMonitor(options = {}) {
 
   // Wrap one tool function. The wrapped function keeps the original
   // signature, `this`, return value, and thrown errors.
-  // opts: { approved: bool|fn(args), approver, amount: number|fn(args),
+  // opts: { approved: bool|fn(args), approver, approved_args_hash: string|fn(args),
+  //         amount: number|fn(args),
   //         argsOf: fn(...callArgs) -> args object to record,
   //         enforce: bool (override monitor-level) }
   function wrapTool(tool, fn, opts = {}) {
     if (typeof fn !== 'function') throw new TypeError(`wrapTool: ${tool} is not a function`);
     const approvedOf = asFn(opts.approved, false);
+    const approvedHashOf = asFn(opts.approved_args_hash, null);
     const amountOf = asFn(opts.amount, null);
     const argsOf = opts.argsOf ?? ((first) =>
       (first && typeof first === 'object' && !Array.isArray(first) ? first : { value: first }));
@@ -115,25 +148,32 @@ function createMonitor(options = {}) {
     return async function wrappedTool(...callArgs) {
       const args = argsOf(...callArgs) ?? {};
       const approved = Boolean(approvedOf(args));
+      const approved_args_hash = approvedHashOf(args) ?? null;
       const amount = amountOf(args);
       if (doEnforce) {
-        const verdict = check(tool, args, { approved, amount });
+        const verdict = check(tool, args, { approved, approved_args_hash, amount });
         if (verdict.decision !== 'allow') {
-          record({ tool, args, amount, approved, approver: opts.approver ?? null,
-            status: 'blocked' });
+          record({
+            tool, args, amount, approved, approver: opts.approver ?? null,
+            approved_args_hash, status: 'blocked',
+          });
           throw new MonitorBlockedError(tool, verdict.decision, verdict.reasons);
         }
       }
       try {
         const result = await fn.apply(this, callArgs);
-        record({ tool, args, amount, approved, approver: opts.approver ?? null,
-          status: 'executed',
-          response: typeof result === 'string' ? result : undefined });
+        record({
+          tool, args, amount, approved, approver: opts.approver ?? null,
+          approved_args_hash, status: 'executed',
+          response: typeof result === 'string' ? result : undefined,
+        });
         return result;
       } catch (err) {
         if (!(err instanceof MonitorBlockedError)) {
-          record({ tool, args, amount, approved, approver: opts.approver ?? null,
-            status: 'failed' });
+          record({
+            tool, args, amount, approved, approver: opts.approver ?? null,
+            approved_args_hash, status: 'failed',
+          });
         }
         throw err;
       }
@@ -152,9 +192,11 @@ function createMonitor(options = {}) {
   function report() {
     const anomalies = monitorCore.detectAnomalies(records, policy);
     const summary = monitorCore.summarize(records, anomalies);
-    return { summary, anomalies,
+    return {
+      summary, anomalies,
       markdown: monitorCore.renderReport(records, anomalies, summary),
-      html: monitorCore.renderDashboard(records, anomalies, summary) };
+      html: monitorCore.renderDashboard(records, anomalies, summary),
+    };
   }
 
   // Send the current report summary through the notifier (e.g. end of
@@ -171,8 +213,10 @@ function createMonitor(options = {}) {
     return Promise.all(pending);
   }
 
-  return { record, check, wrapTool, wrapTools, report, notifyReport,
-    flushNotifications, records: () => [...records], policy };
+  return {
+    record, check, wrapTool, wrapTools, report, notifyReport,
+    flushNotifications, records: () => [...records], policy,
+  };
 }
 
 module.exports = { createMonitor, MonitorBlockedError };

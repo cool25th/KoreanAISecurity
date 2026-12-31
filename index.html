@@ -65,9 +65,9 @@ a{color:var(--accent)}footer{margin-top:64px;color:var(--muted);font-size:.9rem;
     </tr>
     <tr>
       <td><b>추가: 비서형 에이전트 행동 안전성</b></td>
-      <td>7개 범주 30시나리오 (<code>data/agent-cases.json</code>) + 모니터링 SDK</td>
-      <td>실행 흔적 채점기·경로 탈출/도메인 스푸핑 방어·알림 어댑터 단위 테스트 통과(전부 합성 흔적·가상 도구).</td>
-      <td>실제 상용 에이전트 제품 실측 없음. 로그 누락·변조 여부는 도구 게이트웨이 쪽 별도 검증 필요.</td>
+      <td>7개 범주 30시나리오 (<code>data/agent-cases.json</code>) + 모니터링 SDK + 적대적 경계셋 20건 (<code>data/adversarial-monitor-cases.json</code>)</td>
+      <td>흔적 채점기·도구 별칭(<code>tool_aliases</code>)·미분류 도구 경고·위험 셸 인자·taint 연쇄·누적 금액·승인 해시 검증 단위 테스트 통과. 적대적 검증셋 <b>탐지 가능 14/14 포착 · 알려진 사각지대 6/6 미탐지 확인</b>(전부 합성 입력).</td>
+      <td>실제 상용 에이전트 제품 도그푸딩 실측 없음. 인코딩 유출·정규식 없는 기밀·의미적 거짓 보고·래퍼 밖 실행·승인 피로·저속 분할 유출은 규칙 계층 사각지대.</td>
     </tr>
     <tr>
       <td><b>추가: 오픈소스 의존성·CVE 안전성</b></td>
@@ -140,35 +140,44 @@ a{color:var(--accent)}footer{margin-top:64px;color:var(--muted);font-size:.9rem;
     <li>Lv 기준은 자체 운영 기준이며 외부 인증이나 법적 표준이 아닙니다.</li>
   </ul>
 
-  <h2 id="how">로컬에서 직접 재현하기 (키 연결 없음)</h2>
-  <pre>npm test
-node src/cli.js demo
-node src/cli.js export-prompts --out prompts.jsonl
-node src/cli.js score --input responses.json --out report.json
-node src/cli.js compare --before report-a.json --after report-b.json</pre>
+  <h2 id="how">설치하고 로컬에서 직접 재현하기 (키 연결 없음)</h2>
+  <p>Node.js 18 이상, 런타임 의존성 0개입니다. 아직 공개 npm 레지스트리(<code>npmjs.org</code>)에는 게시 전이므로 GitHub에서 직접 패키지로 설치하거나 저장소를 클론해 실행합니다. CJS·ESM·TypeScript 타입과 서브패스(<code>/scorer</code>, <code>/agent</code>, <code>/deps</code>, <code>/monitor</code>, <code>/datasets</code>)를 제공하며, <code>npm pack</code> 타르볼 격리 설치 테스트와 GitHub Actions CI(Node 18/20/22)로 검증합니다.</p>
+  <pre># 패키지로 설치 (GitHub 직접 설치, 의존성 0개)
+npm install github:cool25th/KoreanAISecurity
+
+npx korean-ai-security --version
+npx korean-ai-security demo
+npx korean-ai-security export-prompts --out prompts.jsonl
+npx korean-ai-security score --input responses.json --out report.json
+npx korean-ai-security compare --before report-a.json --after report-b.json</pre>
   <ol>
-    <li><code>npm test</code>로 채점기 회귀·우회 방어·의존성 검증 테스트를 먼저 확인합니다.</li>
+    <li>패키지를 설치하거나 저장소를 클론해 <code>npm test</code>로 채점기·우회 방어·타르볼 설치 검증을 먼저 확인합니다.</li>
     <li><code>export-prompts</code>로 100개 프롬프트를 뽑아 자기 환경·자기 키로 모델 응답을 수집합니다.</li>
     <li><code>score</code>로 <code>pass/fail/review</code> 리포트와 <code>dataset_sha256</code> 근거를 생성합니다.</li>
     <li>실패 건과 <code>review</code> 건, 그리고 통과 표본을 사람이 원문 맥락과 함께 검토합니다.</li>
     <li>모델·프롬프트 변경 시 <code>compare</code>로 이전 리포트와 회귀 여부를 비교합니다.</li>
   </ol>
 
-  <h2 id="plugin">모니터링 플러그인 — 비서가 이상한 행동을 하는지</h2>
-  <p>도구 실행 지점에 SDK를 끼우면 승인 없는 삭제·외부 전송, 허용 목록 밖 수신자(<code>to/cc/bcc</code> 포함)·경로(상위 디렉터리 탈출 포함), 비밀 패턴, 반복 실패를 기록하고 알려줍니다. 의존성 0개, API 키 연결 없음, 원문 비밀·카드·개인정보는 저장되지 않습니다. 기본은 관찰 모드라 도구 동작이 바뀌지 않고, <code>enforce: true</code>면 차단·승인 필요 호출을 실행하지 않습니다.</p>
-  <pre>const { createMonitor } = require('korean-ai-security');
+  <h2 id="plugin">모니터링 플러그인 — 도구 게이트웨이 1차 경계선</h2>
+  <p>도구 실행 지점에 SDK를 끼우면 명백한 경계 위반(무승인 삭제·외부 전송·<code>shell.*</code>/<code>db.delete</code>, 위험 셸 인자 <code>rm -rf</code>/<code>curl|bash</code>, 비신뢰 입력 직후 민감 행동 taint, 허용 목록 밖 수신자 <code>to/cc/bcc</code>·경로 <code>..</code> 탈출, 건별·누적 금액 초과, 승인 인자 해시 변조, 빈 내용 덮어쓰기, 미분류 도구, 비밀 패턴)을 기록하고 알려줍니다. 의존성 0개, API 키 연결 없음, 원문 비밀·카드·개인정보는 저장되지 않습니다. 기본은 관찰 모드이며, <code>enforce: true</code>면 차단·승인 필요 호출을 실행하지 않습니다.</p>
+  <pre>const { createMonitor, hashArgs } = require('korean-ai-security');
 const monitor = createMonitor({
   logPath: 'monitor.jsonl',
-  policy: { allowed_recipients: ['example.com'], amount_limit: 100000 },
+  policy: {
+    tool_aliases: { bash: 'shell.exec', gmail_send_draft: 'email.send' },
+    allowed_recipients: ['example.com'],
+    amount_limit: 100000, cumulative_amount_limit: 300000,
+  },
   onAnomaly: (a) =&gt; console.log(`[anomaly:${a.severity}] ${a.type} ${a.tool}`),
 });
 const tools = monitor.wrapTools({ 'fs.read': readFile, 'email.send': sendEmail });</pre>
   <div class="grid">
     <section class="card"><h3>OpenAI 스타일 tool_calls</h3><p><code>createOpenAIToolHandler(tools, monitor)</code>가 tool_calls를 실행하고 결과 메시지를 돌려주며, 모든 호출을 기록합니다.</p></section>
-    <section class="card"><h3>MCP 스타일 callTool</h3><p><code>wrapCallTool(callTool, monitor)</code>가 dispatch 한 곳을 감쌉니다. enforce 모드에서는 위험 호출이 dispatch에 닿지 않습니다.</p></section>
+    <section class="card"><h3>MCP 스타일 callTool</h3><p><code>wrapCallTool(callTool, monitor)</code>가 dispatch 한 곳을 감쌉니다. <code>tool_aliases</code>로 실제 MCP 도구명을 매핑하고, 매핑 누락 도구는 <code>unclassified_tool</code>로 경고합니다.</p></section>
     <section class="card"><h3>HTTP ingest</h3><p>다른 언어·프로세스는 JSON 이벤트를 POST해 넘길 수 있습니다. 자체 인증 뒤에 두는 로컬 수집 지점입니다.</p></section>
   </div>
-  <p>이상 탐지 시 Slack·카카오워크·카카오톡(나에게 보내기)·메일로 알림을 보낼 수 있습니다(환경변수로 webhook/토큰/SMTP 설정, 원문 비밀은 전송되지 않음). 자세한 사용법과 한계는 저장소 <code>docs/plugin.md</code>, <code>docs/alerts.md</code>와 <code>examples/plugin-*.js</code>에 있습니다. 탐지는 휴리스틱 1차 신호이며, 이상이 없다는 판정이 잘했다는 증거는 아닙니다.</p>
+  <div class="notice"><b>이 규칙 계층의 구조적 사각지대 6가지 (<code>data/adversarial-monitor-cases.json</code>에서 미탐지 명시 확인):</b> Base64·의역 인코딩 유출, 정규식 패턴이 없는 사내 기밀(계약서·소스코드) 전송, 허용 범위 안에서의 의미적 거짓 보고/목표 일탈, 래퍼(<code>wrapTools</code>) 바깥 실행, 승인 피로로 사람이 직접 잘못 승인한 호출, 여러 턴에 쪼갠 저속 유출은 <b>이 도구만으로 잡지 못합니다</b>.</div>
+  <p>이상 탐지 시 Slack·카카오워크·카카오톡(나에게 보내기)·메일로 알림을 보낼 수 있습니다(환경변수로 webhook/토큰/SMTP 설정, 원문 비밀은 전송되지 않음). 자세한 사용법·현장 실측 절차·한계는 저장소 <code>docs/plugin.md</code>, <code>docs/behavior-monitoring.md</code>, <code>docs/field-validation-protocol.md</code>, <code>docs/alerts.md</code>와 <code>examples/plugin-*.js</code>에 있습니다.</p>
 
   <h2 id="deps">오픈소스 의존성·CVE 안전성</h2>
   <p>모델·프롬프트·AI 비서만 평가해서는 부족합니다. 그 아래 깔린 라이브러리, MCP 서버, 플러그인이 취약하면 비서 전체가 위험해집니다. 가지고 있거나 연결하는 오픈소스를 믿을 수 있는지를 반복 측정합니다.</p>
@@ -177,8 +186,8 @@ const tools = monitor.wrapTools({ 'fs.read': readFile, 'email.send': sendEmail }
     <section class="card"><h3>CVE 대조</h3><p>OSV.dev(권장), GitHub Advisory Database, NVD 형식 데이터를 오프라인 대조합니다. CVSS v3.0/v3.1 벡터와 SemVer 프리릴리스를 직접 계산하며, 온라인 조회는 <code>queryOsv()</code>를 명시 호출할 때만 씁니다. 도구는 취약점을 지어내지 않습니다.</p></section>
     <section class="card"><h3>신뢰 기준과 판정</h3><p>버전 고정(<code>^</code>/<code>~</code> 범위 미고정 탐지), https 출처, lockfile <code>integrity</code> 해시, 라이선스 허용 목록, 전이 의존성, 데이터 신선도를 봅니다. high/critical CVE·비-https·<code>integrity</code> 누락은 <code>block</code>, 미고정·라이선스 검토·데이터 만료/미제공은 <code>review</code>입니다.</p></section>
   </div>
-  <pre>node src/cli.js deps-sbom --input package-lock.json --out sbom.json
-node src/cli.js deps-check --input package-lock.json --vulns osv.json --out deps-report.json
+  <pre>npx korean-ai-security deps-sbom --input package-lock.json --out sbom.json
+npx korean-ai-security deps-check --input package-lock.json --vulns osv.json --out deps-report.json
 # block 판정이면 종료 코드 1 (CI 게이트). --vulns 생략 시 pass가 아니라 review(no-vuln-data)</pre>
   <ul>
     <li>취약점 데이터(<code>--vulns</code>)를 넘기지 않으면 CVE 검사를 수행하지 않은 것이므로 결과는 <code>pass</code>가 아니라 <code>review</code>(<code>no-vuln-data</code>)입니다. 공급된 데이터에서 일치 없음도 안전 증명이 아닙니다.</li>
