@@ -40,6 +40,7 @@ try {
     'src/agent-scorer.js', 'src/agent-scorer.mjs',
     'src/deps.js', 'src/deps.mjs',
     'src/monitor-entry.js', 'src/monitor-entry.mjs',
+    'src/mcp-wrap.js',
     'src/datasets.js', 'src/datasets.mjs',
     'src/validation.js', 'src/validation.mjs',
     'src/evidence.js', 'src/evidence.mjs',
@@ -48,6 +49,7 @@ try {
     'data/deps-cases.json', 'data/adversarial-monitor-cases.json',
     'data/evidence-ledger.json',
     'docs/enterprise-architecture.md',
+    'docs/mcp-wrap.md',
     'README.md', 'LICENSE',
   ]) {
     ok(files.has(required), `tarball includes ${required}`);
@@ -87,6 +89,10 @@ try {
   ok(depsOut.includes('verdict=review') && depsOut.includes('vuln_data=none'),
     'CLI deps-check works from installed package and never passes without --vulns');
 
+  const mcpWrapHelp = execFileSync(binPath, ['mcp-wrap', '--help'], { cwd: consumerDir, encoding: 'utf8' });
+  ok(mcpWrapHelp.includes('--kill-file') && mcpWrapHelp.includes('--enforce'),
+    'CLI mcp-wrap --help works from installed package');
+
   // 4. Verify CommonJS root + all subpath exports from installed package.
   const cjsOut = execFileSync(process.execPath, ['-e', `
     const assert = require('assert');
@@ -110,6 +116,8 @@ try {
     assert.strictEqual(typeof val.renderApprovalReport, 'function');
     assert.strictEqual(typeof mon.validatePolicy, 'function');
     assert.strictEqual(typeof mon.verifyAuditLog, 'function');
+    assert.strictEqual(typeof mon.createMcpStdioBridge, 'function');
+    assert.strictEqual(typeof mon.runMcpWrap, 'function');
     assert.strictEqual(typeof deps.isLicenseAllowed, 'function');
     assert.strictEqual(sarif.toSarif({ suite: 'korean-text', results: [] }).version, '2.1.0');
     assert.strictEqual(rawCases.cases.length, 100);
@@ -126,6 +134,8 @@ try {
 
     const m = mon.createMonitor({ policy: { tool_aliases: { bash: 'shell.exec' } } });
     assert.strictEqual(m.check('bash', { cmd: 'rm -rf /' }).decision, 'block');
+    assert.strictEqual(typeof m.halt, 'function');
+    assert.strictEqual(m.isHalted().halted, false);
     assert.ok(typeof root.hashArgs({ a: 1 }) === 'string');
     console.log('cjs-ok');
   `], { cwd: consumerDir, encoding: 'utf8' });
@@ -141,7 +151,10 @@ try {
     import { compareReports } from 'korean-ai-security/scorer';
     import { scoreTrace } from 'korean-ai-security/agent';
     import { toSbom, isLicenseAllowed } from 'korean-ai-security/deps';
-    import { MonitorBlockedError, validatePolicy, verifyAuditLog } from 'korean-ai-security/monitor';
+    import {
+      MonitorBlockedError, validatePolicy, verifyAuditLog,
+      createMcpStdioBridge, runMcpWrap,
+    } from 'korean-ai-security/monitor';
     import { loadAdversarialMonitorCases, loadEvidenceLedger } from 'korean-ai-security/datasets';
     import { agreement } from 'korean-ai-security/validation';
     import { evaluateEvidence } from 'korean-ai-security/evidence';
@@ -165,6 +178,8 @@ try {
     assert.strictEqual(typeof MonitorBlockedError, 'function');
     assert.strictEqual(typeof validatePolicy, 'function');
     assert.strictEqual(typeof verifyAuditLog, 'function');
+    assert.strictEqual(typeof createMcpStdioBridge, 'function');
+    assert.strictEqual(typeof runMcpWrap, 'function');
     assert.strictEqual(typeof toSarif, 'function');
     assert.strictEqual(typeof toJunitXml, 'function');
     assert.strictEqual(typeof hashArgs, 'function');

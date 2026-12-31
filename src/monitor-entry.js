@@ -3,6 +3,10 @@
 const { createMonitor, MonitorBlockedError } = require('./sdk');
 const { createOpenAIToolHandler, wrapCallTool, createIngestHandler, parseArgs } = require('./adapters');
 const {
+  createJsonRpcParser, formatJsonRpcMessage, extractMcpResponseText,
+  createMcpStdioBridge, runMcpWrap,
+} = require('./mcp-wrap');
+const {
   createNotifier, notifierFromEnv, slackChannel, kakaoWorkChannel,
   kakaoMemoChannel, genericWebhookChannel, emailChannel, formatAlert,
 } = require('./notify');
@@ -12,6 +16,8 @@ const privacy = require('./privacy-guard');
 module.exports = {
   createMonitor, MonitorBlockedError,
   createOpenAIToolHandler, wrapCallTool, createIngestHandler, parseArgs,
+  createJsonRpcParser, formatJsonRpcMessage, extractMcpResponseText,
+  createMcpStdioBridge, runMcpWrap,
   createNotifier, notifierFromEnv, slackChannel, kakaoWorkChannel,
   kakaoMemoChannel, genericWebhookChannel, emailChannel, formatAlert,
   DEFAULT_POLICY: monitorCore.DEFAULT_POLICY,

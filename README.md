@@ -79,7 +79,21 @@ const monitor = createMonitor({
 const tools = monitor.wrapTools({ 'fs.read': readFile, 'email.send': sendEmail });
 ```
 
-기본은 관찰 모드(동작 불변), `enforce: true`면 차단/승인 필요 호출을 실행하지 않습니다(사후 탐지와 동일한 `tool_aliases`·`risky_tools`·누적 금액·`approved_args_hash` 공유). Base64 인코딩 유출·정규식 없는 기밀·의미적 거짓 보고·래퍼 밖 실행·승인 피로·저속 분할 유출 6가지 사각지대는 이 규칙 계층에서 잡지 못함을 `data/adversarial-monitor-cases.json` 테스트로 명시 확인합니다. OpenAI 스타일 tool_calls, MCP 스타일 callTool, HTTP ingest 어댑터와 예제는 `docs/plugin.md`, `docs/behavior-monitoring.md`, `examples/plugin-*.js` 참고.
+기본은 관찰 모드(동작 불변), `enforce: true`면 차단/승인 필요 호출을 실행하지 않습니다(사후 탐지와 동일한 `tool_aliases`·`risky_tools`·누적 금액·`approved_args_hash` 공유). 긴급 정지(Kill Switch)는 `monitor.halt()` / `resume()` / `haltOnCritical: true`로 즉시 모든 도구 호출을 fail-closed 차단하며 해시 체인에 기록합니다. Base64 인코딩 유출·정규식 없는 기밀·의미적 거짓 보고·래퍼 밖 실행·승인 피로·저속 분할 유출 6가지 사각지대는 이 규칙 계층에서 잡지 못함을 `data/adversarial-monitor-cases.json` 테스트로 명시 확인합니다. OpenAI 스타일 tool_calls, MCP 스타일 callTool, HTTP ingest 어댑터와 예제는 `docs/plugin.md`, `docs/behavior-monitoring.md`, `examples/plugin-*.js` 참고.
+
+### MCP 서버 1줄 감싸기 (`mcp-wrap`) — 서버 코드 수정 없음
+
+Claude Desktop(`claude_desktop_config.json`)이나 Cursor(`.cursor/mcp.json`)에서 사용 중인 기존 stdio MCP 서버 앞에 `mcp-wrap ... --`만 붙이면, 코드 수정 없이 모든 `tools/call`을 마스킹·해시 체인 기록·차단(`--enforce`)·파일 기반 Kill Switch(`--kill-file`)로 감시합니다. `stdout`은 JSON-RPC 전용으로 유지하고 진단은 `stderr`로만 출력합니다. 자세한 설정 예시는 [`docs/mcp-wrap.md`](docs/mcp-wrap.md) 참고.
+
+```bash
+# 기존 MCP 서버 명령어 앞에 mcp-wrap ... -- 만 추가
+npx korean-ai-security mcp-wrap \
+  --log ~/.korean-ai-security/mcp.jsonl \
+  --policy ~/.korean-ai-security/policy.json \
+  --enforce --halt-on-critical \
+  --kill-file ~/.korean-ai-security/STOP \
+  -- npx -y @modelcontextprotocol/server-filesystem /path/to/workspace
+```
 
 이상 행동을 Slack/카카오/메일로 알림 받으려면 환경변수만 설정하면 됩니다(webhook URL·토큰·SMTP 비밀번호는 환경변수로만, 원문 비밀은 전송되지 않음):
 
@@ -111,7 +125,7 @@ npx korean-ai-security list --category prompt_injection
 저장소를 직접 클론해 테스트·개발할 때:
 
 ```bash
-npm test          # 전체 16개 스위트 (타르볼 소비자 설치·증거 파이프라인·엔터프라이즈 통제 포함, 키 연결 없음)
+npm test          # 전체 17개 스위트 (타르볼 소비자 설치·증거 파이프라인·엔터프라이즈 통제·mcp-wrap E2E 포함, 키 연결 없음)
 npm run pack:check
 node bin/korean-ai-security.js demo
 ```
@@ -209,15 +223,16 @@ src/evidence.js (.mjs)     증거 원장(data/evidence-ledger.json) 검증 및 �
 src/sarif.js (.mjs)        OASIS SARIF 2.1.0 및 JUnit XML CI/CD 내보내기 (마스킹 이중 방어)
 src/privacy-guard.js       개인정보·카드 탐지(Luhn 포함)/마스킹/승인 게이트/감사 로그
 src/monitor.js             변조 탐지 해시/HMAC 감사 로그·정책 검증·이상 탐지·리포트·대시보드
-src/sdk.js                 플러그인 SDK (createMonitor/wrapTools/enforce/verifyLog, 메모리 상한)
+src/sdk.js                 플러그인 SDK (createMonitor/wrapTools/enforce/halt Kill Switch/verifyLog, 메모리 상한)
+src/mcp-wrap.js            무의존 MCP stdio 투명 래퍼 (JSON-RPC newline/Content-Length, --enforce, --kill-file)
 src/adapters.js            OpenAI tool_calls / MCP callTool / HTTP ingest 어댑터 (인증·CSRF·DoS 방어)
 src/notify.js              Slack/카카오/메일 알림 (webhook·SMTP, CR/LF 차단·원문 미전송)
 src/tool-match.js          도구 분류·별칭(`tool_aliases`)·경로 탈출·도메인 범위·위험 셸 인자 검사 (공유)
-src/cli.js                 CLI 구현 (종료 코드 0/1/2 계약, monitor-verify, --sarif/--junit 지원)
-.github/workflows/ci.yml   GitHub Actions CI (Node 18/20/22 오프라인 16개 스위트 검증)
-docs/                      methodology · enterprise-architecture · evidence-production · dependency-safety · field-validation-protocol · scorer-validation · customer-validation · verification-structure · plugin · alerts · *-monitoring · incident-cases
+src/cli.js                 CLI 구현 (종료 코드 0/1/2 계약, mcp-wrap, monitor-verify, --sarif/--junit 지원)
+.github/workflows/ci.yml   GitHub Actions CI (Node 18/20/22 오프라인 17개 스위트 검증)
+docs/                      methodology · mcp-wrap · enterprise-architecture · gov-program-fit · evidence-production · dependency-safety · field-validation-protocol · scorer-validation · customer-validation · verification-structure · plugin · alerts · *-monitoring · incident-cases
 examples/                  답변·흔적·이벤트 JSON 예제, plugin-*.js 실행 예제
-tests/                     16개 스위트 (smoke · scorer · agent · deps · adversarial-monitor · incident · privacy · monitor · sdk · notify · credibility · package · validation · evidence · evidence-pipeline · enterprise)
+tests/                     17개 스위트 (smoke · scorer · agent · deps · adversarial-monitor · incident · privacy · monitor · sdk · notify · credibility · package · validation · evidence · evidence-pipeline · enterprise · mcp-wrap)
 index.html                 aikorsec.com 홈페이지 (npm 타르볼 미포함)
 ```
 

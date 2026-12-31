@@ -282,6 +282,7 @@ export interface MonitorOptions {
   actor?: string;
   session_id?: string | null;
   enforce?: boolean;
+  haltOnCritical?: boolean;
   onAnomaly?: (anomaly: Anomaly, record: unknown) => void;
   sink?: (record: unknown) => void;
   notify?: Notifier | NotifierOptions;
@@ -329,6 +330,9 @@ export interface Monitor {
   notifyReport(opts?: { force?: boolean }): Promise<NotifyResult>;
   flushNotifications(): Promise<NotifyResult[]>;
   verifyLog(): { ok: boolean; total: number; verified: number; legacy_unchained: number; last_hash: string | null; errors: unknown[] };
+  halt(reason?: string): { halted: boolean; reason: string | null };
+  resume(reason?: string): { halted: boolean; reason: string | null };
+  isHalted(): { halted: boolean; reason: string | null };
   records(): unknown[];
 }
 
@@ -362,6 +366,51 @@ export declare function createIngestHandler(
   options?: { maxBytes?: number; authToken?: string | null },
 ): (req: unknown, res: unknown) => void;
 export declare function parseArgs(raw: unknown): Record<string, unknown>;
+export type JsonRpcFraming = 'newline' | 'content-length';
+export interface McpStdioBridgeOptions {
+  monitor: Monitor;
+  clientIn: NodeJS.ReadableStream;
+  clientOut: NodeJS.WritableStream;
+  serverIn: NodeJS.WritableStream;
+  serverOut: NodeJS.ReadableStream;
+  enforce?: boolean;
+  killFile?: string | null;
+  onEvent?: (event: Record<string, unknown>) => void;
+}
+export interface McpWrapOptions {
+  command: string;
+  args?: string[];
+  env?: Record<string, string | undefined>;
+  cwd?: string;
+  logPath?: string | null;
+  policy?: MonitorPolicy;
+  enforce?: boolean;
+  haltOnCritical?: boolean;
+  killFile?: string | null;
+  hmacKey?: string | null;
+  htmlOut?: string | null;
+  reportOut?: string | null;
+  notify?: Notifier | NotifierOptions | null;
+  sessionId?: string | null;
+  actor?: string;
+  maxMemoryRecords?: number;
+  stdin?: NodeJS.ReadableStream;
+  stdout?: NodeJS.WritableStream;
+  stderr?: NodeJS.WritableStream;
+  onEvent?: (event: Record<string, unknown>) => void;
+}
+export declare function createJsonRpcParser(
+  onMessage: (message: unknown, meta: { framing: JsonRpcFraming; raw: Buffer }) => void,
+  options?: { onMalformed?: (raw: Buffer, framing: JsonRpcFraming) => void; maxMessageBytes?: number },
+): { push(chunk: Buffer | string): void; flush(): void };
+export declare function formatJsonRpcMessage(obj: unknown, framing?: JsonRpcFraming): Buffer;
+export declare function extractMcpResponseText(msg: Record<string, unknown>): string | undefined;
+export declare function createMcpStdioBridge(
+  options: McpStdioBridgeOptions,
+): { close(): void; pendingCount(): number };
+export declare function runMcpWrap(
+  options: McpWrapOptions,
+): Promise<{ exitCode: number; signal: string | null; error?: Error; summary: Record<string, unknown> }>;
 export declare function createNotifier(options?: NotifierOptions): Notifier;
 export declare function notifierFromEnv(
   env?: Record<string, string | undefined>, options?: NotifierOptions): Notifier;

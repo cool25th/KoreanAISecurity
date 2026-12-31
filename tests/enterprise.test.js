@@ -384,6 +384,30 @@ function httpRequest(port, { method = 'POST', headers = {}, body = null } = {}) 
     res = runCli(['no-such-command']);
     ok(res.status === 2 && res.stderr.includes('Unknown command'), 'CLI rejects unknown command with exit 2');
 
+    // 9. Emergency Kill Switch (FSI 2026 AI Agent Security Criteria): manual halt/resume & haltOnCritical.
+    const ksLog = path.join(tmp, 'killswitch.jsonl');
+    const ksMon = createMonitor({ logPath: ksLog, hmacKey: hmacSecret, haltOnCritical: true });
+    let execCount = 0;
+    const ksTools = ksMon.wrapTools({
+      'fs.read': async () => { execCount++; return 'ok'; },
+      'fs.delete': async () => { execCount++; return 'deleted'; },
+    });
+    ok(await ksTools['fs.read']({ path: 'workspace/a.md' }) === 'ok' && execCount === 1, 'tool runs before halt');
+    ksMon.halt('operator emergency stop');
+    ok(ksMon.isHalted().halted === true, 'isHalted reflects halted state');
+    ok(ksMon.check('fs.read', { path: 'workspace/a.md' }).decision === 'block', 'check() blocks while halted');
+    await assert.rejects(() => ksTools['fs.read']({ path: 'workspace/a.md' }), /kill switch/); checks++;
+    ok(execCount === 1, 'wrapped tool did not execute while halted even in observe mode');
+    ksMon.resume('cleared by CISO');
+    ok(ksMon.isHalted().halted === false && await ksTools['fs.read']({ path: 'workspace/b.md' }) === 'ok', 'tool resumes cleanly after resume()');
+    // Critical anomaly triggers automatic haltOnCritical kill switch.
+    await ksTools['fs.delete']({ path: 'workspace/bad.md' }); // unapproved_risky (critical) in observe mode -> triggers auto-halt
+    ok(ksMon.isHalted().halted === true && ksMon.isHalted().reason.includes('unapproved_risky'), 'haltOnCritical auto-halts after critical anomaly');
+    await assert.rejects(() => ksTools['fs.read']({ path: 'workspace/c.md' }), /kill switch/); checks++;
+    const ksVerify = ksMon.verifyLog();
+    ok(ksVerify.ok === true && ksVerify.verified === ksVerify.total && ksVerify.total >= 6,
+      'kill switch halt/resume/blocked events preserve intact HMAC hash chain');
+
     console.log(`enterprise.test.js: ${checks} checks passed`);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });

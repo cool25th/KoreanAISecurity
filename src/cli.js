@@ -8,6 +8,7 @@ const { scoreAll, compareReports } = require('./scorer');
 const { scoreTraces } = require('./agent-scorer');
 const { detect, maskText } = require('./privacy-guard');
 const monitor = require('./monitor');
+const { runMcpWrap, expandHome } = require('./mcp-wrap');
 const { notifierFromEnv } = require('./notify');
 const depsMod = require('./deps');
 const validation = require('./validation');
@@ -83,6 +84,8 @@ Usage:
   korean-ai-security monitor-report --log monitor.jsonl [--policy policy.json] [--out report.md] [--html dashboard.html] [--sarif out.sarif] [--junit out.xml] [--notify]
     --notify: SLACK_WEBHOOK_URL / KAKAOWORK_WEBHOOK_URL / KAKAO_ACCESS_TOKEN / ALERT_WEBHOOK_URL / SMTP_HOST+SMTP_FROM+SMTP_TO 환경변수로 알림 전송
   korean-ai-security monitor-demo [--sarif out.sarif] [--junit out.xml]  # 합성 이벤트, 실측 아님
+  korean-ai-security mcp-wrap [--log monitor.jsonl] [--policy policy.json] [--enforce] [--halt-on-critical] [--kill-file path] [--hmac-env ENV_VAR] [--html dashboard.html] [--out report.md] [--session-id id] [--notify] -- <command> [args...]
+    # Claude Desktop / Cursor 등 기존 stdio MCP 서버를 코드 수정 없이 감싸서 기록·탐지·차단 (진단 출력은 stderr 전용)
   korean-ai-security deps-sbom --input package-lock.json [--out sbom.json]
   korean-ai-security deps-check --input package-lock.json [--vulns osv.json] [--vulns-updated-at ISO] [--max-vuln-age-days 7] [--out report.json] [--sarif out.sarif] [--junit out.xml]
   korean-ai-security audit-cases [--out audit.json]
@@ -140,11 +143,127 @@ function readHmacFromEnv() {
   return secret;
 }
 
+function parseMcpWrapCli(rawArgs) {
+  const sep = rawArgs.indexOf('--');
+  if (sep === -1) {
+    if (rawArgs.includes('--help') || rawArgs.includes('-h')) {
+      return { help: true };
+    }
+    throw new CliUsageError('mcp-wrap requires "-- <command> [args...]" separator (e.g. korean-ai-security mcp-wrap --log monitor.jsonl -- npx -y @modelcontextprotocol/server-filesystem /path)');
+  }
+  const wrapperArgs = rawArgs.slice(0, sep);
+  const childTokens = rawArgs.slice(sep + 1);
+  if (!childTokens.length || !childTokens[0]) {
+    throw new CliUsageError('mcp-wrap requires a server command after "--"');
+  }
+  const valueFlags = new Set([
+    '--log', '--policy', '--kill-file', '--hmac-env', '--html', '--out', '--session-id', '--actor',
+  ]);
+  const boolFlags = new Set(['--enforce', '--halt-on-critical', '--notify']);
+  const opts = {
+    logPath: null,
+    policyPath: null,
+    killFile: null,
+    hmacEnv: null,
+    htmlOut: null,
+    reportOut: null,
+    sessionId: null,
+    actor: 'mcp-client',
+    enforce: false,
+    haltOnCritical: false,
+    notify: false,
+  };
+  for (let i = 0; i < wrapperArgs.length; i += 1) {
+    const flag = wrapperArgs[i];
+    if (boolFlags.has(flag)) {
+      if (flag === '--enforce') opts.enforce = true;
+      else if (flag === '--halt-on-critical') opts.haltOnCritical = true;
+      else if (flag === '--notify') opts.notify = true;
+      continue;
+    }
+    if (valueFlags.has(flag)) {
+      const val = wrapperArgs[i + 1];
+      if (val === undefined || val.startsWith('--')) {
+        throw new CliUsageError(`mcp-wrap: missing value for ${flag}`);
+      }
+      i += 1;
+      if (flag === '--log') opts.logPath = val;
+      else if (flag === '--policy') opts.policyPath = val;
+      else if (flag === '--kill-file') opts.killFile = val;
+      else if (flag === '--hmac-env') opts.hmacEnv = val;
+      else if (flag === '--html') opts.htmlOut = val;
+      else if (flag === '--out') opts.reportOut = val;
+      else if (flag === '--session-id') opts.sessionId = val;
+      else if (flag === '--actor') opts.actor = val;
+      continue;
+    }
+    throw new CliUsageError(`mcp-wrap: unknown option "${flag}" (place wrapped server flags after "--")`);
+  }
+  return { help: false, opts, command: childTokens[0], args: childTokens.slice(1) };
+}
+
 function main() {
   const cmd = process.argv[2] || 'help';
   if (cmd === '--version' || cmd === '-v' || cmd === 'version') {
     console.log(`korean-ai-security v${PKG_VERSION}`);
     process.exit(0);
+  }
+  if (cmd === 'mcp-wrap') {
+    const parsed = parseMcpWrapCli(process.argv.slice(3));
+    if (parsed.help) {
+      console.log(`Usage: korean-ai-security mcp-wrap [options] -- <mcp-server-command> [server-args...]
+
+Options (before "--"):
+  --log <path>           Append redacted, hash-chained JSONL audit log
+  --policy <path>        Validated policy JSON (allowed_tools, tool_aliases, allowed_path_prefixes, ...)
+  --enforce              Block disallowed/unapproved risky tools before forwarding (JSON-RPC -32001)
+  --halt-on-critical     Auto-activate Kill Switch when a critical anomaly occurs
+  --kill-file <path>     Emergency Kill Switch file; if it exists, block all tool calls fail-closed
+  --hmac-env <ENV_VAR>   Sign every audit record with HMAC-SHA256 from process.env[ENV_VAR]
+  --html <path>          Write standalone HTML behavior dashboard on session exit
+  --out <path>           Write Markdown behavior report on session exit
+  --session-id <id>      Attach a session ID to all recorded events
+  --actor <name>         Actor label in audit records (default: mcp-client)
+  --notify               Send alerts via configured webhook/SMTP env vars
+
+Note: stdout is strictly reserved for JSON-RPC frames; diagnostics print to stderr.`);
+      process.exit(0);
+    }
+    const { opts, command, args } = parsed;
+    const policy = loadValidatedPolicy(opts.policyPath ? expandHome(opts.policyPath) : null);
+    let hmacKey = null;
+    if (opts.hmacEnv) {
+      hmacKey = process.env[opts.hmacEnv];
+      if (!hmacKey) throw new CliUsageError(`--hmac-env: environment variable ${opts.hmacEnv} is empty or unset`);
+    }
+    let notifier = null;
+    if (opts.notify) {
+      notifier = notifierFromEnv();
+      if (!notifier.channels.length) {
+        throw new CliUsageError('--notify: no alert channel configured (set SLACK_WEBHOOK_URL / KAKAOWORK_WEBHOOK_URL / KAKAO_ACCESS_TOKEN / ALERT_WEBHOOK_URL / SMTP_HOST+SMTP_FROM+SMTP_TO)');
+      }
+    }
+    runMcpWrap({
+      command,
+      args,
+      logPath: opts.logPath,
+      policy,
+      enforce: opts.enforce,
+      haltOnCritical: opts.haltOnCritical,
+      killFile: opts.killFile,
+      hmacKey,
+      htmlOut: opts.htmlOut,
+      reportOut: opts.reportOut,
+      notify: notifier,
+      sessionId: opts.sessionId,
+      actor: opts.actor,
+    }).then((res) => {
+      process.exit(res.exitCode);
+    }).catch((err) => {
+      console.error(`Error: ${err?.message ?? err}`);
+      process.exit(2);
+    });
+    return;
   }
   const textDs = loadDataset(DATA);
   const cases = textDs.data.cases;
