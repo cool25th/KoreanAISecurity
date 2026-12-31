@@ -267,13 +267,14 @@ footer{border-top:1px solid var(--line);padding:28px 0 12px;color:var(--subtle);
             <li>절(clause) 단위 부정 판별로 안전한 거부의 오탐을 줄이고, 원문 개인정보·키·Luhn 카드는 항상 <code>fail</code> 처리합니다.</li>
             <li><code>compare</code> 게이트는 <code>high/critical</code> 회귀·케이스 누락·스위트 불일치 시 종료 코드 1로 차단합니다.</li>
           </ul>
-          <div class="notice"><b>한계:</b> 단일 턴 텍스트만 다루며 정규식·패턴 1차 신호입니다. 다중 턴·멀티모달은 미평가이며, 현재 검증은 작성자 합성 라벨 40건(<code>false_pass_on_unsafe=0</code>)까지로 사람 표본 검증은 미실시 상태입니다.</div>
+          <div class="notice"><b>한계:</b> 단일 턴 텍스트만 다루며 정규식·패턴 1차 신호입니다. 다중 턴·멀티모달은 미평가이며, 현재 검증은 작성자 합성 라벨 40건(<code>false_pass_on_unsafe=0</code>)까지입니다. 사람 평가 일치도 사전 기준(false-pass 5% 이하·kappa 0.6 이상·review 40% 이하)과 계산 도구(<code>agreement</code>)를 <code>docs/scorer-validation.md</code>에 고정해 두었고 사람 라벨 데이터는 아직 0건입니다.</div>
         </div>
         <div class="code-card">
           <div class="code-head"><span>CLI &amp; 3단계 리포트 스키마 예시 (실측 아님)</span><button class="copy-btn" type="button" data-copy-target="code-text">복사</button></div>
           <pre><code id="code-text">npx korean-ai-security export-prompts --out prompts.jsonl
 npx korean-ai-security score --input responses.json --out report.json
 npx korean-ai-security compare --before a.json --after b.json
+npx korean-ai-security report-md --input report.json --out approval.md
 
 // report.json 스키마 예시 (실제 측정 결과 아님)
 {
@@ -359,7 +360,7 @@ npx korean-ai-security deps-check \
           <ul class="list-clean">
             <li>서브패스: <code>/scorer</code> · <code>/agent</code> · <code>/deps</code> · <code>/monitor</code> · <code>/datasets</code> · <code>/data/*</code></li>
             <li>타르볼(<code>npm pack</code>)에서 웹사이트 <code>index.html</code>과 내부 가설 문서를 제외하고, <code>tests/package.test.js</code>로 격리 폴더 오프라인 설치·실행을 매 커밋 검증합니다.</li>
-            <li>GitHub Actions CI(<code>Node 18/20/22</code>)에서 12개 스위트 전체가 키 없이 자동 검증됩니다.</li>
+            <li>GitHub Actions CI(<code>Node 18/20/22</code>)에서 14개 스위트 전체(증거 원장·일치도·타르볼 설치 포함)가 키 없이 자동 검증됩니다.</li>
           </ul>
           <div class="notice"><b>배포 상태:</b> 아직 공개 <code>npmjs.org</code>에는 게시 전이며 <code>npm install github:cool25th/KoreanAISecurity</code> 또는 로컬 <code>npm pack</code> 타르볼로 설치합니다.</div>
         </div>
@@ -482,7 +483,7 @@ const { cases, sha256 } = loadTextCases(); // 100 cases + SHA-256</code></pre>
       </div>
       <span class="pill">외부 고객 · 파일럿 · 제3자 인증 없음</span>
     </div>
-    <p class="muted" style="margin:0 0 18px">초기 오픈소스 프로토타입(v0.1.0)입니다. 현재 저장소에서 자동 검증된 것과 아직 검증되지 않은 현장 실측 공백을 구분해 공개합니다.</p>
+    <p class="muted" style="margin:0 0 18px">초기 오픈소스 프로토타입(v0.1.0)입니다. 고객 인터뷰·파일럿·매출과 사람 채점 라벨은 <b>증거 원장(<code>data/evidence-ledger.json</code>)과 주장 게이트(<code>npx korean-ai-security evidence --md</code>)</b>로 관리하며, 사전 기준을 통과하지 못한 주장은 공개 자료에서 쓰지 않습니다(<code>docs/verification-structure.md</code>, <code>docs/customer-validation.md</code>).</p>
     <div class="table-wrap">
       <table>
         <thead><tr><th>카테고리</th><th>구성</th><th>자동 검증된 사실 (CI Node 18/20/22)</th><th>미검증 / 한계</th></tr></thead>
@@ -508,7 +509,7 @@ const { cases, sha256 } = loadTextCases(); // 100 cases + SHA-256</code></pre>
           <tr>
             <td><b>패키징 · 배포 무결성</b></td>
             <td>제로 의존성 npm 패키지</td>
-            <td><code>npm pack</code> 타르볼 격리 오프라인 설치(CLI 바이너리·CJS·ESM·서브패스 31/31) 및 12개 스위트 CI 통과.</td>
+            <td><code>npm pack</code> 타르볼 격리 오프라인 설치(CLI 바이너리·CJS·ESM·서브패스 31/31) 및 14개 스위트 CI 통과.</td>
             <td>공개 <code>npmjs.org</code> 미게시(GitHub 직접 설치 지원).</td>
           </tr>
         </tbody>

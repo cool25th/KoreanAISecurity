@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- 검증 구조: 증거 원장(`data/evidence-ledger.json`)과 주장 게이트
+  (`src/evidence.js`, `evidence` CLI). 인터뷰·파일럿 재실행·유료 전환·
+  채점 신뢰도 게이트의 판정 기준을 사전 등록하고, 통과하지 못한 주장은
+  공개 자료에서 쓰지 않는다. 현재 인터뷰·파일럿·유료·사람 라벨 모두 0건으로
+  기록. 구조 문서 `docs/verification-structure.md`.
+- 약점 대응 실행 도구 (선언이 아니라 측정·실행 경로):
+  - 채점기 사람 검증 프로토콜·사전 판정 기준(`docs/scorer-validation.md`: 표본 100건 이상, 평가자 2명 독립 라벨링, false-pass율 5% 이하·kappa 0.6 이상·review 비율 40% 이하, 미달 시 전환 기준)과 일치도 계산(`src/validation.js`, `agreement` CLI, false-pass 분리 보고). 사람 라벨 데이터는 아직 없음.
+  - 케이스 감사·층화 홀드아웃 분리(`audit-cases`/`split` CLI). 공개셋 분할이며 비밀 홀드아웃이 아님을 명시.
+  - 승인 근거 리포트 생성(`report-md` CLI)과 고객 검증 키트(`docs/customer-validation.md`, 인터뷰·파일럿 기록 형식 예제). 고객 증거는 아직 0건.
 - npm package readiness & CI verification:
   - Added executable CLI entry (`bin/korean-ai-security.js`, mode 755) with dynamic version from `package.json` and `--version`/`-v`.
   - Unified root exports (`src/index.js`, `src/index.mjs`, `src/index.d.ts`) covering all 3 evaluation categories (Korean text scorer, agent trace scorer, dependency/CVE evaluator), dataset loaders (`src/datasets.js`), and the behavior-monitoring SDK, plus clean CJS/ESM subpath exports (`/scorer`, `/agent`, `/deps`, `/monitor`, `/datasets`, `/data/*`).

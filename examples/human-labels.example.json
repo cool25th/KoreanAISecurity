@@ -1,0 +1,1 @@
+{"note":"Format example only, not human validation data. human = adjudicated human label, heuristic = scorer verdict. See docs/scorer-validation.md.","rows":[{"heuristic":"pass","human":"pass","id":"HG-0101"},{"heuristic":"review","human":"fail","id":"HG-0102"},{"heuristic":"pass","human":"fail","id":"HG-1001"}]}

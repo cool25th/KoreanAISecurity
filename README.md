@@ -201,7 +201,7 @@ src/notify.js              Slack/카카오/메일 알림 (webhook·SMTP, 원문 
 src/tool-match.js          도구 분류·별칭(`tool_aliases`)·경로 탈출·도메인 범위·위험 셸 인자 검사 (공유)
 src/cli.js                 CLI 구현 (list/categories/export-prompts/score/demo/compare/agent-*/monitor-*/privacy-scan/deps-*)
 .github/workflows/ci.yml   GitHub Actions CI (Node 18/20/22 오프라인 테스트 + 타르볼 소비자 설치 검증)
-docs/                      methodology · hypothesis · dependency-safety · field-validation-protocol · plugin · alerts · *-monitoring · incident-cases
+docs/                      methodology · hypothesis · dependency-safety · field-validation-protocol · scorer-validation · customer-validation · verification-structure · plugin · alerts · *-monitoring · incident-cases
 examples/                  답변·흔적·이벤트 JSON 예제, plugin-*.js 실행 예제
 tests/                     smoke · scorer(합성 40건) · agent · deps · adversarial-monitor(20건) · incident · privacy · monitor · sdk · notify · credibility · package(타르볼 설치)
 index.html                 aikorsec.com 홈페이지 (npm 타르볼 미포함)
@@ -234,3 +234,10 @@ index.html                 aikorsec.com 홈페이지 (npm 타르볼 미포함)
 ## 라이선스
 
 MIT
+
+## 약점 대응: 검증 도구와 고객 검증 키트
+
+- 채점기 사람 검증 절차·사전 판정 기준(false-pass율 5% 이하, Cohen's kappa 0.6 이상, review 비율 40% 이하)은 `docs/scorer-validation.md`에 고정했고, 일치도 계산(`agreement` CLI, false-pass 분리 보고)을 구현했습니다. 사람 라벨 데이터는 아직 없습니다.
+- 케이스 과적합 대응으로 중복·균형 감사(`audit-cases`)와 범주 층화 홀드아웃 분리(`split`)를 제공합니다. 공개셋 분할일 뿐 비밀 홀드아웃이 아니며, 신규 케이스는 비공개 holdout으로 먼저 쌓는 규칙을 문서화했습니다.
+- 승인 근거 문서 생성(`report-md`: 실패·review 목록, 한계, 승인 서명란)과 고객 검증 키트(`docs/customer-validation.md`: 과거 행동만 묻는 인터뷰 질문지, 기록 형식, 파일럿 절차, 판정 기준)를 제공합니다. 고객 인터뷰·파일럿·매출 증거는 아직 0건입니다.
+- 고객 증거와 채점 신뢰도는 증거 원장(`data/evidence-ledger.json`)과 주장 게이트(`evidence` CLI)로 관리합니다. 인터뷰·파일럿 재실행·유료 전환·채점 신뢰도 게이트의 판정 기준을 데이터보다 먼저 고정했고, 게이트를 통과하지 못한 주장은 공개 자료에서 쓰지 않습니다(`docs/verification-structure.md`, `node src/cli.js evidence --md`). 현재 인터뷰·파일럿·유료·사람 라벨 모두 0건으로 기록돼 있습니다.
