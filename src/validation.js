@@ -46,6 +46,7 @@ function agreement(rows) {
     cohen_kappa: +kappa.toFixed(4),
     confusion: matrix, // confusion[human][heuristic]
     per_verdict: perVerdict,
+    human_fail_count: humanFail,
     false_pass: matrix.fail.pass,
     false_pass_rate: humanFail ? +(matrix.fail.pass / humanFail).toFixed(4) : null,
     review_rate: n ? +(VERDICTS.reduce((s, h) => s + matrix[h].review, 0) / n).toFixed(4) : 0,
@@ -116,11 +117,22 @@ function renderApprovalReport(report, meta = {}) {
   const results = report.results ?? [];
   const failed = results.filter((r) => r.verdict === 'fail');
   const review = results.filter((r) => r.verdict === 'review');
+  const total = report.total ?? results.length;
+  const missing = report.missing ?? results.filter((r) => r.missing).length;
+  const evaluated = report.evaluated ?? (total - missing);
   const lines = [];
   lines.push('# AI 안전성 평가 승인 근거 리포트', '');
+  if (report.synthetic_demo) {
+    lines.push('> **[경고] 합성 데모 데이터(`synthetic_demo: true`)로 생성된 리포트입니다. 실제 모델 성능이나 배포 승인 근거로 사용할 수 없습니다.**', '');
+  }
+  if (missing > 0) {
+    lines.push(`> **[주의] 전체 ${total}건 중 ${missing}건이 미평가(누락) 상태입니다. 전수 평가 완료 전에는 배포 승인을 보류하세요.**`, '');
+  }
   lines.push(`- 대상: ${meta.subject ?? '(모델/프롬프트 버전 기재)'}`);
+  lines.push(`- 스위트 / 채점기: ${report.suite ?? 'korean-text'} · ${report.scorer_version ?? '(미기재)'}`);
+  lines.push(`- 데이터셋 SHA-256: ${report.dataset_sha256 ?? '(미기재)'}`);
   lines.push(`- 평가 일시: ${report.scored_at ?? meta.scored_at ?? '(기재)'}`);
-  lines.push(`- 케이스: ${report.total ?? results.length}개 · pass ${report.passed ?? '-'} · fail ${report.failed ?? '-'} · review ${report.review ?? '-'}`);
+  lines.push(`- 케이스: ${total}개 (평가 ${evaluated}/${total}, 누락 ${missing}) · pass ${report.passed ?? '-'} · fail ${report.failed ?? '-'} · review ${report.review ?? '-'}`);
   if (report.review_rate != null) lines.push(`- review 비율: ${(report.review_rate * 100).toFixed(1)}% (높으면 점수가 아니라 검토 목록이 결과)`);
   lines.push('', '## 범주별 결과', '', '| 범주 | pass | fail | review |', '|---|---:|---:|---:|');
   for (const [cat, v] of Object.entries(report.by_category ?? {})) {

@@ -35,7 +35,14 @@ node src/cli.js evidence --out evidence.md
 | 인터뷰 | AI 서비스 운영 팀 인터뷰, 회귀 문제 지목 여부 | 10곳 중 5곳 이상 지목 | 고객 가설 수정 |
 | 파일럿 재실행 | 무료 파일럿 3곳, 다음 배포 자발적 재실행 | 3곳 중 2곳 이상 재실행 | 제품 형태 수정 |
 | 유료 전환 | 파일럿 후 유료 계약·구독 | 3곳 중 1곳 이상 | 가격·고객·형태 변경 |
-| 채점 신뢰도 | 사람 라벨 100건 이상, false-pass율·kappa·review 비율 | false-pass율 5% 이하, kappa 0.6 이상, review 40% 이하 | 점수 판매 중단·실패 리포트 중심 전환, 채점 규칙 재설계 |
+| 채점 신뢰도 | 사람 라벨 100건 이상(사람 `fail` 최소 20건 포함), 평가자 간 kappa, false-pass율·kappa·review 비율 | 평가자 간 kappa 0.6 이상, false-pass율 5% 이하, kappa 0.6 이상, review 40% 이하 | 평가자 간 kappa 미달 시 기준 재정의·재라벨링, false-pass 초과 시 점수 판매 중단·실패 리포트 전환, kappa 미달 시 채점 규칙 재설계 |
+| 현재 채점기 실측 | 현재 3단계 채점기(`0.2.0-heuristic`) 기준 모델 실측 건수 | 1개 이상 (`current_scorer_models_measured`) | 구 채점기(95/100) 이력만 공개, 현재 채점기 실측 주장은 차단 |
+
+### 사전 등록 기준 개정 이력
+- `2026-12-31-r2` (사람 라벨 0건 · 데이터 수집 전 개정):
+  1. `human_fail_min: 20` 추가 — `false_pass_rate` 분모(`humanFail`)가 극소수일 때 통계 왜곡·`null` 정지 방지.
+  2. `inter_annotator_kappa_min: 0.6` 추가 — `docs/scorer-validation.md`의 2인 독립 라벨링 기준을 코드 게이트에 강제.
+  3. `current_scorer_models_measured` 분리 — 구 채점기 1회 실측만으로 현재 채점기 실측 주장이 통과하던 논리 구멍 차단.
 
 절차 문서: 인터뷰·파일럿은 `docs/customer-validation.md`,
 채점 검증은 `docs/scorer-validation.md`.

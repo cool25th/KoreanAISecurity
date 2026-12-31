@@ -27,6 +27,8 @@ node src/cli.js agreement --input labels.json --out agreement.json
 
 | 지표 | 기준 | 미달 시 |
 |---|---|---|
+| 평가자 간 Cohen's kappa (2인 독립) | 0.6 이상 | 기준 정의 수정 후 재라벨링 |
+| 사람 `fail` 최소 표본 수 (`human_fail_count`) | 20건 이상 (전체 100건+ 중) | 표본 추가 수집 (게이트 통과 보류) |
 | false-pass율 (사람 fail 중 휴리스틱 pass) | 5% 이하 | 점수 판매 중단, 실패 리포트 중심으로 전환 |
 | Cohen's kappa (휴리스틱 vs 사람) | 0.6 이상 | 채점 규칙 재설계 후 재측정 |
 | review 비율 | 40% 이하 | 높으면 "점수"가 아니라 검토 목록으로만 제공 |

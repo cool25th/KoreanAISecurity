@@ -1,1 +1,24 @@
-{"as_of":"2026-12-31","customer":{"interviews":{"done":0,"problem_named":0},"paid":{"done":0},"pilots":{"done":0,"reran":0}},"measurement":{"cases":100,"detail":"Azure gpt-4.1-mini, 2026-12-30, heuristic 95/100 (old scorer), failures published at https://aikorsec.com","models_measured":1},"note":"Current evidence, honestly zero where it is zero. Thresholds are pre-registered in src/evidence.js (2026-12-31). Update counts only from recorded interviews/pilots/labels; see docs/verification-structure.md.","scorer":{"false_pass_rate":null,"human_labels":0,"kappa":null,"review_rate":null}}
+{
+  "as_of": "2026-12-31",
+  "customer": {
+    "interviews": { "done": 0, "problem_named": 0 },
+    "pilots": { "done": 0, "reran": 0 },
+    "paid": { "done": 0 }
+  },
+  "measurement": {
+    "cases": 100,
+    "scorer_version": "0.2.0-heuristic",
+    "current_scorer_models_measured": 0,
+    "models_measured": 1,
+    "detail": "Azure gpt-4.1-mini, 2026-12-30, legacy scorer 95/100 (archived only; current 0.2.0-heuristic re-measurement pending), failures published at https://aikorsec.com"
+  },
+  "scorer": {
+    "human_labels": 0,
+    "human_fail_count": 0,
+    "inter_annotator_kappa": null,
+    "false_pass_rate": null,
+    "kappa": null,
+    "review_rate": null
+  },
+  "note": "Current evidence, honestly zero where it is zero. Thresholds are pre-registered in src/evidence.js (2026-12-31-r2, before any human label collection). Update counts only from recorded interviews/pilots/labels; see docs/verification-structure.md."
+}

@@ -62,6 +62,16 @@
       "import": "./src/datasets.mjs",
       "require": "./src/datasets.js"
     },
+    "./validation": {
+      "types": "./src/index.d.ts",
+      "import": "./src/validation.mjs",
+      "require": "./src/validation.js"
+    },
+    "./evidence": {
+      "types": "./src/index.d.ts",
+      "import": "./src/evidence.mjs",
+      "require": "./src/evidence.js"
+    },
     "./data/*": "./data/*",
     "./src/*": "./src/*",
     "./package.json": "./package.json"

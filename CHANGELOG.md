@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 검증 게이트·승인 리포트 보강 (`2026-12-31-r2`, 데이터 수집 전 기준 개정):
+  - `src/validation.js`: `renderApprovalReport()`에 `suite`·`scorer_version`·`dataset_sha256`·누락 커버리지 출처 표시 및 `synthetic_demo: true`/누락 케이스 경고 블록 추가, `agreement()`에 `human_fail_count` 노출.
+  - `src/evidence.js` · `data/evidence-ledger.json`: 구 채점기(`models_measured`)와 현재 3단계 채점기(`current_scorer_models_measured`) 실측 주장을 분리하고, `human_fail_min: 20` 및 2인 평가자 간 `inter_annotator_kappa_min: 0.6` 기준을 게이트에 강제.
+  - `validation`·`evidence`·`loadEvidenceLedger`를 패키지 루트 및 서브패스(`korean-ai-security/validation`, `/evidence`)에 CJS/ESM/TS 타입으로 통합하고 타르볼 설치 테스트 검증.
 - 검증 구조: 증거 원장(`data/evidence-ledger.json`)과 주장 게이트
   (`src/evidence.js`, `evidence` CLI). 인터뷰·파일럿 재실행·유료 전환·
   채점 신뢰도 게이트의 판정 기준을 사전 등록하고, 통과하지 못한 주장은

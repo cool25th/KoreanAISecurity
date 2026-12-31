@@ -7,6 +7,8 @@ const scorer = require('./scorer');
 const agentScorer = require('./agent-scorer');
 const deps = require('./deps');
 const datasets = require('./datasets');
+const validation = require('./validation');
+const evidence = require('./evidence');
 const monitorEntry = require('./monitor-entry');
 
 module.exports = {
@@ -34,6 +36,15 @@ module.exports = {
   severityLabel: deps.severityLabel,
   // Packaged read-only dataset loaders (with SHA-256 provenance).
   ...datasets,
+  // Scorer validation, holdout split, approval reports, and evidence ledger gates.
+  agreement: validation.agreement,
+  auditCases: validation.auditCases,
+  splitCases: validation.splitCases,
+  renderApprovalReport: validation.renderApprovalReport,
+  THRESHOLDS: evidence.THRESHOLDS,
+  validateLedger: evidence.validateLedger,
+  evaluateEvidence: evidence.evaluateEvidence,
+  renderEvidenceMarkdown: evidence.renderEvidenceMarkdown,
   // Behavior monitoring SDK, adapters, alerts, and privacy guard.
   ...monitorEntry,
 };

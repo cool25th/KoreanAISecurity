@@ -210,6 +210,37 @@ export declare function loadDepsCases(): LoadedDataset;
 export declare function loadAdversarialMonitorCases(): LoadedDataset;
 export declare function loadPrivacyCases(): LoadedDataset;
 export declare function loadIncidentCases(): LoadedDataset;
+export declare function loadEvidenceLedger(): LoadedDataset;
+
+// --- Scorer validation, approval reports, and evidence ledger gates ---
+export declare function agreement(
+  rows: Array<{ id?: string; human: Verdict; heuristic: Verdict }>,
+): {
+  n: number;
+  excluded: number;
+  accuracy: number;
+  cohen_kappa: number;
+  confusion: Record<Verdict, Record<Verdict, number>>;
+  per_verdict: Record<Verdict, { precision: number | null; recall: number | null; support: number }>;
+  human_fail_count: number;
+  false_pass: number;
+  false_pass_rate: number | null;
+  review_rate: number;
+  note: string;
+};
+export declare function auditCases(cases: TextTestCase[]): Record<string, unknown>;
+export declare function splitCases(
+  cases: TextTestCase[],
+  opts?: { seed?: string; holdoutRatio?: number },
+): { seed: string; holdout_ratio: number; public: string[]; holdout: string[]; note: string };
+export declare function renderApprovalReport(
+  report: Record<string, unknown>,
+  meta?: { subject?: string; scored_at?: string },
+): string;
+export declare const THRESHOLDS: Record<string, unknown>;
+export declare function validateLedger(ledger: Record<string, unknown>): string[];
+export declare function evaluateEvidence(ledger: Record<string, unknown>): Record<string, unknown>;
+export declare function renderEvidenceMarkdown(result: Record<string, unknown>): string;
 
 // --- Behavior monitoring SDK, adapters, alerts, privacy guard ---
 export interface MonitorPolicy {
