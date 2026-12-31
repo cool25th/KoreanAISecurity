@@ -110,6 +110,11 @@ const pypiVuln = [{
 }];
 ok(deps.matchVulns(req, pypiVuln).length === 1, 'PyPI PEP 503 name normalization');
 
+// 8b. SPDX compound license expression evaluation (fail-closed).
+const spdxAllow = new Set(['MIT', 'Apache-2.0', 'ISC']);
+ok(deps.isLicenseAllowed('(MIT OR GPL-3.0-only)', spdxAllow) === true, 'SPDX OR dual-license allowed');
+ok(deps.isLicenseAllowed('(MIT AND GPL-3.0-only)', spdxAllow) === false, 'SPDX AND with disallowed license rejected');
+
 // 9. queryOsv with injected fetch (no network): hydrates batch stubs via /v1/vulns/<id>.
 deps.queryOsv(lockV3, async (url) => {
   if (url.endsWith('/querybatch')) {

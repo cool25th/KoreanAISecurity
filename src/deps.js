@@ -174,6 +174,43 @@ const ALLOW_LICENSES = new Set([
   '0BSD', 'Unlicense', 'CC0-1.0', 'Python-2.0', 'MPL-2.0',
 ]);
 
+// Fail-closed SPDX expression checker supporting simple OR / AND compounds
+// such as "(MIT OR Apache-2.0)" or "MIT AND ISC". Unknown syntax returns false.
+function isLicenseAllowed(expr, allowSet = ALLOW_LICENSES) {
+  let s = String(expr ?? '').trim();
+  if (!s) return false;
+  while (s.startsWith('(') && s.endsWith(')')) {
+    let depth = 0; let wrapsAll = true;
+    for (let i = 0; i < s.length - 1; i++) {
+      if (s[i] === '(') depth++;
+      else if (s[i] === ')') { depth--; if (depth === 0) { wrapsAll = false; break; } }
+    }
+    if (!wrapsAll) break;
+    s = s.slice(1, -1).trim();
+  }
+  const splitTop = (str, op) => {
+    const parts = []; let depth = 0; let start = 0;
+    const token = ` ${op} `;
+    for (let i = 0; i < str.length; i++) {
+      if (str[i] === '(') depth++;
+      else if (str[i] === ')') depth--;
+      else if (depth === 0 && str.slice(i, i + token.length).toUpperCase() === token) {
+        parts.push(str.slice(start, i).trim());
+        start = i + token.length;
+        i += token.length - 1;
+      }
+    }
+    if (!parts.length) return null;
+    parts.push(str.slice(start).trim());
+    return parts;
+  };
+  const orParts = splitTop(s, 'OR');
+  if (orParts) return orParts.some((p) => isLicenseAllowed(p, allowSet));
+  const andParts = splitTop(s, 'AND');
+  if (andParts) return andParts.every((p) => isLicenseAllowed(p, allowSet));
+  return allowSet.has(s);
+}
+
 function splitSemver(v) {
   const clean = String(v ?? '').trim().replace(/^v/i, '').split('+')[0];
   const dash = clean.indexOf('-');
@@ -388,7 +425,7 @@ function evaluateDeps(deps, vulns, policy = {}) {
         detail: d.range ? `floating or unpinned range: ${d.range}` : 'no exact version resolved',
       });
     }
-    if (d.license && !allowLicenses.has(d.license)) {
+    if (d.license && !isLicenseAllowed(d.license, allowLicenses)) {
       issues.push({ dependency: d.name, type: 'license-review', severity: 'medium', detail: d.license });
     }
     if (!d.license && policy.requireLicense) {
@@ -468,5 +505,5 @@ module.exports = {
   DEPS_SCORER_VERSION,
   parsePackageJson, parsePackageLock, parseRequirements,
   toSbom, matchVulns, evaluateDeps, queryOsv, purl,
-  cmpVer, cvss3BaseScore, severityLabel,
+  cmpVer, cvss3BaseScore, severityLabel, isLicenseAllowed,
 };

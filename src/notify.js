@@ -122,6 +122,13 @@ function kakaoMemoChannel({ accessToken, fetchImpl = fetch, timeoutMs, retries,
 function genericWebhookChannel({ webhookUrl, headers = {}, fetchImpl = fetch,
   timeoutMs, retries, name = 'webhook' } = {}) {
   const url = assertWebhookUrl(webhookUrl, name);
+  const safeHeaders = {};
+  for (const [k, v] of Object.entries(headers || {})) {
+    if (/[\r\n]/.test(String(k)) || /[\r\n]/.test(String(v))) {
+      throw new TypeError(`${name}: invalid header containing CR/LF`);
+    }
+    safeHeaders[k] = String(v);
+  }
   return { name, send: (text, context = {}) => postJson(fetchImpl, url, {
     text,
     verdict: context.summary?.verdict ?? null,
@@ -129,7 +136,7 @@ function genericWebhookChannel({ webhookUrl, headers = {}, fetchImpl = fetch,
       type: clean(a.type, 60), severity: clean(a.severity, 20),
       tool: a.tool ? clean(a.tool, 60) : null, ts: a.ts ?? null,
     })),
-  }, { headers, timeoutMs, retries }) };
+  }, { headers: safeHeaders, timeoutMs, retries }) };
 }
 
 
@@ -313,6 +320,12 @@ function createNotifier(options = {}) {
 
   function select(anomalies) {
     const t = now();
+    // Periodically prune expired cooldown keys to prevent unbounded Map growth.
+    if (cooldownMs > 0 && sentAt.size > 500) {
+      for (const [k, ts] of sentAt.entries()) {
+        if (t - ts >= cooldownMs) sentAt.delete(k);
+      }
+    }
     const fresh = [];
     for (const a of anomalies ?? []) {
       if (rank(a.severity) < minRank) continue;

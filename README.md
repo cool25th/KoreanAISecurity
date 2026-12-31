@@ -111,22 +111,23 @@ npx korean-ai-security list --category prompt_injection
 저장소를 직접 클론해 테스트·개발할 때:
 
 ```bash
-npm test          # 전체 12개 스위트 (타르볼 소비자 설치 테스트 포함, 키 연결 없음)
+npm test          # 전체 16개 스위트 (타르볼 소비자 설치·증거 파이프라인·엔터프라이즈 통제 포함, 키 연결 없음)
 npm run pack:check
 node bin/korean-ai-security.js demo
 ```
 
 ### 패키지 API (CommonJS / ESM / TypeScript 타입 지원)
 
-루트(`korean-ai-security`)와 기능별 서브패스에서 3개 카테고리 평가기, 데이터셋 로더, 모니터링 SDK를 모두 불러올 수 있습니다.
+루트(`korean-ai-security`)와 기능별 서브패스에서 3개 카테고리 평가기, 데이터셋 로더, 모니터링 SDK, 검증·증거 원장, SARIF/JUnit 내보내기를 모두 불러올 수 있습니다.
 
 ```js
 // CommonJS (ESM도 동일 이름 export 지원)
 const {
   scoreAll, compareReports, loadTextCases,           // 핵심: 한국어 텍스트 100케이스
   scoreTraces, loadAgentCases,                       // 추가 1: 에이전트 행동 30시나리오
-  parsePackageLock, toSbom, evaluateDeps,            // 추가 2: 의존성·CVE 평가
-  createMonitor, hashArgs, notifierFromEnv,          // 모니터링 SDK·알림
+  parsePackageLock, toSbom, evaluateDeps,            // 추가 2: 의존성·CVE 평가 (SPDX 복합 식 지원)
+  createMonitor, verifyAuditLog, validatePolicy,     // 모니터링 SDK·변조 탐지 감사 체인·정책 검증
+  toSarif, toJunitXml,                               // CI/CD 표준 출력 (SARIF 2.1.0 / JUnit XML)
 } = require('korean-ai-security');
 
 // 서브패스 개별 import
@@ -135,7 +136,17 @@ const {
 // require('korean-ai-security/deps')
 // require('korean-ai-security/monitor')
 // require('korean-ai-security/datasets')
+// require('korean-ai-security/validation')
+// require('korean-ai-security/evidence')
+// require('korean-ai-security/sarif')
 ```
+
+### 엔터프라이즈 감사 · CI/CD 연동
+
+- **변조 탐지 감사 로그**: `monitor-ingest`와 `createMonitor({ logPath, hmacKey })`는 모든 `monitor.jsonl` 행에 `seq`·`prev_hash`·SHA-256 `record_hash`·선택적 HMAC-SHA256(`--hmac-env`) 체인을 기록하고, `monitor-verify`로 수정·삭제·순서 변경·미체인 레코드를 탐지합니다(변조 시 종료 코드 `1`).
+- **Fail-Closed 정책 & CLI 계약**: `validatePolicy()`가 정책 키 오타·타입 오류·루트 경로(`"/"`) 허용을 거부하며, CLI는 `0`(통과/정상) · `1`(보안/정책/회귀/변조 차단) · `2`(인자·스키마·미지원 lockfile 오류)로 종료 코드를 분리합니다.
+- **운영 회복력 & HTTP 수집 보안**: SDK 메모리 링버퍼 상한(`maxMemoryRecords`, 디스크 전체 체인은 O(1) tail 유지), `createIngestHandler({ authToken, maxBytes })`의 상수시간 토큰 인증(`401`)·비-JSON 거부(`415`)·초과 스트림 즉시 중단(`413`), 웹훅 CR/LF 헤더 인젝션 차단을 포함합니다.
+- **CI/CD 표준 출력 & SPDX**: `score`/`agent-score`/`deps-check`/`monitor-report`에 `--sarif out.sarif --junit out.xml`을 지원하며(원문 답변·비밀 미포함), `deps-check`는 `(MIT OR Apache-2.0)`·`(MIT AND ISC)` 등 SPDX 복합 라이선스 식을 fail-closed로 평가합니다. 상세 위협 모델과 운영 체크리스트는 `docs/enterprise-architecture.md`와 `SECURITY.md` 참고.
 
 ## 내 모델 채점하기
 
@@ -190,20 +201,23 @@ data/                      케이스: test(100) · agent(30) · deps(8, 자동 7
 src/index.js (.mjs, .d.ts) 통합 패키지 루트 진입점 (CJS/ESM/TypeScript 타입)
 src/scorer.js (.mjs)       텍스트 채점기 (pass/fail/review, 부정형 구분) + compare 회귀 게이트
 src/agent-scorer.js (.mjs) 실행 흔적 기반 행동 채점기
-src/deps.js (.mjs)         CycloneDX 1.5 SBOM 생성 + 오프라인 OSV/CVSS v3.1 의존성·CVE 평가
+src/deps.js (.mjs)         CycloneDX 1.5 SBOM 생성 + 오프라인 OSV/CVSS v3.1/SPDX 의존성·CVE 평가
 src/datasets.js (.mjs)     SHA-256 출처 포함 읽기 전용 데이터셋 로더
 src/monitor-entry.js (.mjs) 모니터링·SDK·어댑터·알림·개인정보 가드 서브패스 진입점
+src/validation.js (.mjs)   채점 일치도(agreement)·케이스 감사·홀드아웃 분리·승인 근거 리포트(report-md)
+src/evidence.js (.mjs)     증거 원장(data/evidence-ledger.json) 검증 및 주장 게이트
+src/sarif.js (.mjs)        OASIS SARIF 2.1.0 및 JUnit XML CI/CD 내보내기 (마스킹 이중 방어)
 src/privacy-guard.js       개인정보·카드 탐지(Luhn 포함)/마스킹/승인 게이트/감사 로그
-src/monitor.js             행동 로그 수집/이상 탐지(taint·누적 금액·위험 셸·미분류 도구·해시 바인딩)/리포트/대시보드
-src/sdk.js                 플러그인 SDK (createMonitor/wrapTools/enforce)
-src/adapters.js            OpenAI tool_calls / MCP callTool / HTTP ingest 어댑터
-src/notify.js              Slack/카카오/메일 알림 (webhook·SMTP, 원문 미전송)
+src/monitor.js             변조 탐지 해시/HMAC 감사 로그·정책 검증·이상 탐지·리포트·대시보드
+src/sdk.js                 플러그인 SDK (createMonitor/wrapTools/enforce/verifyLog, 메모리 상한)
+src/adapters.js            OpenAI tool_calls / MCP callTool / HTTP ingest 어댑터 (인증·CSRF·DoS 방어)
+src/notify.js              Slack/카카오/메일 알림 (webhook·SMTP, CR/LF 차단·원문 미전송)
 src/tool-match.js          도구 분류·별칭(`tool_aliases`)·경로 탈출·도메인 범위·위험 셸 인자 검사 (공유)
-src/cli.js                 CLI 구현 (list/categories/export-prompts/score/demo/compare/agent-*/monitor-*/privacy-scan/deps-*)
-.github/workflows/ci.yml   GitHub Actions CI (Node 18/20/22 오프라인 테스트 + 타르볼 소비자 설치 검증)
-docs/                      methodology · hypothesis · dependency-safety · field-validation-protocol · scorer-validation · customer-validation · verification-structure · plugin · alerts · *-monitoring · incident-cases
+src/cli.js                 CLI 구현 (종료 코드 0/1/2 계약, monitor-verify, --sarif/--junit 지원)
+.github/workflows/ci.yml   GitHub Actions CI (Node 18/20/22 오프라인 16개 스위트 검증)
+docs/                      methodology · enterprise-architecture · evidence-production · dependency-safety · field-validation-protocol · scorer-validation · customer-validation · verification-structure · plugin · alerts · *-monitoring · incident-cases
 examples/                  답변·흔적·이벤트 JSON 예제, plugin-*.js 실행 예제
-tests/                     smoke · scorer(합성 40건) · agent · deps · adversarial-monitor(20건) · incident · privacy · monitor · sdk · notify · credibility · package(타르볼 설치)
+tests/                     16개 스위트 (smoke · scorer · agent · deps · adversarial-monitor · incident · privacy · monitor · sdk · notify · credibility · package · validation · evidence · evidence-pipeline · enterprise)
 index.html                 aikorsec.com 홈페이지 (npm 타르볼 미포함)
 ```
 

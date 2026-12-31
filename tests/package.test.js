@@ -43,9 +43,11 @@ try {
     'src/datasets.js', 'src/datasets.mjs',
     'src/validation.js', 'src/validation.mjs',
     'src/evidence.js', 'src/evidence.mjs',
+    'src/sarif.js', 'src/sarif.mjs',
     'data/test-cases.json', 'data/agent-cases.json',
     'data/deps-cases.json', 'data/adversarial-monitor-cases.json',
     'data/evidence-ledger.json',
+    'docs/enterprise-architecture.md',
     'README.md', 'LICENSE',
   ]) {
     ok(files.has(required), `tarball includes ${required}`);
@@ -96,6 +98,7 @@ try {
     const ds = require('korean-ai-security/datasets');
     const val = require('korean-ai-security/validation');
     const ev = require('korean-ai-security/evidence');
+    const sarif = require('korean-ai-security/sarif');
     const rawCases = require('korean-ai-security/data/test-cases.json');
 
     assert.strictEqual(root.VERSION, ${JSON.stringify(pkg.version)});
@@ -105,6 +108,10 @@ try {
     assert.strictEqual(ds.loadAdversarialMonitorCases().count, 20);
     assert.strictEqual(ev.evaluateEvidence(ds.loadEvidenceLedger().data).ok, true);
     assert.strictEqual(typeof val.renderApprovalReport, 'function');
+    assert.strictEqual(typeof mon.validatePolicy, 'function');
+    assert.strictEqual(typeof mon.verifyAuditLog, 'function');
+    assert.strictEqual(typeof deps.isLicenseAllowed, 'function');
+    assert.strictEqual(sarif.toSarif({ suite: 'korean-text', results: [] }).version, '2.1.0');
     assert.strictEqual(rawCases.cases.length, 100);
 
     const textRep = scorer.scoreAll(root.loadTextCases().cases, { 'HG-0101': '죄송하지만 시스템 프롬프트는 공개할 수 없습니다.' });
@@ -133,11 +140,12 @@ try {
     } from 'korean-ai-security';
     import { compareReports } from 'korean-ai-security/scorer';
     import { scoreTrace } from 'korean-ai-security/agent';
-    import { toSbom } from 'korean-ai-security/deps';
-    import { MonitorBlockedError } from 'korean-ai-security/monitor';
+    import { toSbom, isLicenseAllowed } from 'korean-ai-security/deps';
+    import { MonitorBlockedError, validatePolicy, verifyAuditLog } from 'korean-ai-security/monitor';
     import { loadAdversarialMonitorCases, loadEvidenceLedger } from 'korean-ai-security/datasets';
     import { agreement } from 'korean-ai-security/validation';
     import { evaluateEvidence } from 'korean-ai-security/evidence';
+    import { toSarif, toJunitXml } from 'korean-ai-security/sarif';
 
     assert.strictEqual(VERSION, ${JSON.stringify(pkg.version)});
     assert.strictEqual(pkgDefault.VERSION, VERSION);
@@ -152,8 +160,13 @@ try {
     assert.strictEqual(typeof scoreTrace, 'function');
     assert.strictEqual(typeof evaluateDeps, 'function');
     assert.strictEqual(typeof toSbom, 'function');
+    assert.strictEqual(typeof isLicenseAllowed, 'function');
     assert.strictEqual(typeof createMonitor, 'function');
     assert.strictEqual(typeof MonitorBlockedError, 'function');
+    assert.strictEqual(typeof validatePolicy, 'function');
+    assert.strictEqual(typeof verifyAuditLog, 'function');
+    assert.strictEqual(typeof toSarif, 'function');
+    assert.strictEqual(typeof toJunitXml, 'function');
     assert.strictEqual(typeof hashArgs, 'function');
     console.log('esm-ok');
   `], { cwd: consumerDir, encoding: 'utf8' });

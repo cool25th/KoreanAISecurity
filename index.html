@@ -355,14 +355,14 @@ npx korean-ai-security deps-check \
     <div class="panel" data-mod-panel="pkg" hidden>
       <div class="split">
         <div>
-          <h3>제로 의존성 패키지 &amp; 오프라인 CI</h3>
-          <p class="muted">Node.js 18+ 환경에서 런타임 의존성 0개로 설치됩니다. 루트와 5개 서브패스(CJS·ESM·TypeScript 타입) 및 실행 가능한 CLI 바이너리를 함께 제공합니다.</p>
+          <h3>제로 의존성 패키지 &amp; 엔터프라이즈 CI</h3>
+          <p class="muted">Node.js 18+ 환경에서 런타임 의존성 0개로 설치됩니다. 루트와 8개 서브패스(CJS·ESM·TypeScript 타입), SARIF 2.1.0/JUnit XML 출력, 변조 탐지 감사 체인을 함께 제공합니다.</p>
           <ul class="list-clean">
-            <li>서브패스: <code>/scorer</code> · <code>/agent</code> · <code>/deps</code> · <code>/monitor</code> · <code>/datasets</code> · <code>/data/*</code></li>
-            <li>타르볼(<code>npm pack</code>)에서 웹사이트 <code>index.html</code>과 내부 가설 문서를 제외하고, <code>tests/package.test.js</code>로 격리 폴더 오프라인 설치·실행을 매 커밋 검증합니다.</li>
-            <li>GitHub Actions CI(<code>Node 18/20/22</code>)에서 14개 스위트 전체(증거 원장·일치도·타르볼 설치 포함)가 키 없이 자동 검증됩니다.</li>
+            <li>서브패스: <code>/scorer</code> · <code>/agent</code> · <code>/deps</code> · <code>/monitor</code> · <code>/datasets</code> · <code>/validation</code> · <code>/evidence</code> · <code>/sarif</code></li>
+            <li><b>감사·보안 통제:</b> <code>monitor.jsonl</code> SHA-256/HMAC 체인(<code>monitor-verify</code>), fail-closed 정책 검증(<code>validatePolicy</code>), HTTP 수집기 상수시간 인증·DoS 차단, <code>--sarif</code>/<code>--junit</code> 표준 출력.</li>
+            <li>GitHub Actions CI(<code>Node 18/20/22</code>)에서 16개 스위트 전체(타르볼 격리 설치·증거 파이프라인·엔터프라이즈 통제 포함)가 키 없이 자동 검증됩니다.</li>
           </ul>
-          <div class="notice"><b>배포 상태:</b> 아직 공개 <code>npmjs.org</code>에는 게시 전이며 <code>npm install github:cool25th/KoreanAISecurity</code> 또는 로컬 <code>npm pack</code> 타르볼로 설치합니다.</div>
+          <div class="notice"><b>배포 상태:</b> 아직 공개 <code>npmjs.org</code>에는 게시 전이며 <code>npm install github:cool25th/KoreanAISecurity</code> 또는 로컬 <code>npm pack</code> 타르볼로 설치합니다. 상세 위협 모델은 <code>docs/enterprise-architecture.md</code> 참고.</div>
         </div>
         <div class="code-card">
           <div class="code-head"><span>패키지 API 통합 import (CJS / ESM 동일)</span><button class="copy-btn" type="button" data-copy-target="code-pkg">복사</button></div>
@@ -507,10 +507,10 @@ const { cases, sha256 } = loadTextCases(); // 100 cases + SHA-256</code></pre>
             <td>실제 고객 프로젝트 적용 없음 · <code>DEP-06</code>(typosquat) 수동 검토 대상.</td>
           </tr>
           <tr>
-            <td><b>패키징 · 배포 무결성</b></td>
+            <td><b>패키징 · 엔터프라이즈 통제</b></td>
             <td>제로 의존성 npm 패키지</td>
-            <td><code>npm pack</code> 타르볼 격리 오프라인 설치(CLI 바이너리·CJS·ESM·서브패스 31/31) 및 14개 스위트 CI 통과.</td>
-            <td>공개 <code>npmjs.org</code> 미게시(GitHub 직접 설치 지원).</td>
+            <td><code>npm pack</code> 격리 설치(39/39), 해시/HMAC 감사 체인·정책 fail-closed·HTTP 인증/DoS·SARIF 2.1.0/JUnit·SPDX·증거 파이프라인 포함 16개 스위트 CI 통과.</td>
+            <td>공개 <code>npmjs.org</code> 미게시(GitHub 직접 설치 지원) · WORM/SIEM 원격 복제는 인프라 별도 구성.</td>
           </tr>
         </tbody>
       </table>

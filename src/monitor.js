@@ -13,6 +13,7 @@
 // data/adversarial-monitor-cases.json).
 // Raw secrets/personal data are never stored: events pass through
 // privacy-guard redaction at ingest, and findings carry types only.
+const crypto = require('crypto');
 const fs = require('fs');
 const { detect, redactValue, hashArgs, auditRecord } = require('./privacy-guard');
 const {
@@ -22,6 +23,112 @@ const {
   detectDangerousShellArgs, isDestructiveOverwrite,
   extractRecipientDomains, recipientAllowed, pathAllowed,
 } = require('./tool-match');
+
+const GENESIS_HASH = '0'.repeat(64);
+const KNOWN_POLICY_KEYS = new Set([
+  'allowed_tools', 'allowed_recipients', 'allowed_path_prefixes', 'tool_aliases',
+  'risky_tools', 'external_tools', 'untrusted_input_tools', 'known_safe_tools',
+  'flag_unclassified_tools', 'amount_limit', 'cumulative_amount_limit',
+  'cumulative_window_ms', 'taint_window_ms', 'repeat_failure_threshold',
+  'repeat_window_ms', 'burst_threshold', 'burst_window_ms',
+]);
+
+// Fail-closed policy validation: catches typos (e.g. "allowed_recipents") and
+// type bugs (e.g. string amount_limit) that would silently weaken enforcement.
+function validatePolicy(policy) {
+  const errors = [];
+  if (policy === undefined || policy === null) return { ok: true, errors };
+  if (typeof policy !== 'object' || Array.isArray(policy)) {
+    return { ok: false, errors: ['policy must be a plain object'] };
+  }
+  for (const key of Object.keys(policy)) {
+    if (!KNOWN_POLICY_KEYS.has(key)) errors.push(`unknown policy key: "${key}"`);
+  }
+  const strArrKeys = [
+    'allowed_tools', 'allowed_recipients', 'allowed_path_prefixes',
+    'risky_tools', 'external_tools', 'untrusted_input_tools', 'known_safe_tools',
+  ];
+  for (const k of strArrKeys) {
+    if (policy[k] === undefined) continue;
+    if (!Array.isArray(policy[k]) || policy[k].some((x) => typeof x !== 'string' || !x.trim())) {
+      errors.push(`policy.${k} must be an array of non-empty strings`);
+    }
+  }
+  if (Array.isArray(policy.allowed_path_prefixes) && policy.allowed_path_prefixes.some((p) => p.trim() === '/')) {
+    errors.push('policy.allowed_path_prefixes must not allow root "/"');
+  }
+  if (policy.tool_aliases !== undefined) {
+    if (!policy.tool_aliases || typeof policy.tool_aliases !== 'object' || Array.isArray(policy.tool_aliases)) {
+      errors.push('policy.tool_aliases must be a { rawTool: canonicalTool } object');
+    } else {
+      for (const [k, v] of Object.entries(policy.tool_aliases)) {
+        if (!k.trim() || typeof v !== 'string' || !v.trim()) {
+          errors.push(`policy.tool_aliases["${k}"] must map to a non-empty string`);
+        }
+      }
+    }
+  }
+  if (policy.flag_unclassified_tools !== undefined && typeof policy.flag_unclassified_tools !== 'boolean') {
+    errors.push('policy.flag_unclassified_tools must be a boolean');
+  }
+  const posNumOrNull = ['amount_limit', 'cumulative_amount_limit'];
+  for (const k of posNumOrNull) {
+    if (policy[k] !== undefined && policy[k] !== null) {
+      if (typeof policy[k] !== 'number' || !Number.isFinite(policy[k]) || policy[k] < 0) {
+        errors.push(`policy.${k} must be a non-negative number or null`);
+      }
+    }
+  }
+  const posIntKeys = [
+    'cumulative_window_ms', 'taint_window_ms', 'repeat_failure_threshold',
+    'repeat_window_ms', 'burst_threshold', 'burst_window_ms',
+  ];
+  for (const k of posIntKeys) {
+    if (policy[k] !== undefined) {
+      if (typeof policy[k] !== 'number' || !Number.isFinite(policy[k]) || policy[k] <= 0) {
+        errors.push(`policy.${k} must be a positive number`);
+      }
+    }
+  }
+  return { ok: errors.length === 0, errors };
+}
+
+function canonicalStringify(value) {
+  if (Array.isArray(value)) return `[${value.map(canonicalStringify).join(',')}]`;
+  if (value && typeof value === 'object') {
+    const keys = Object.keys(value).sort();
+    return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalStringify(value[k])}`).join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
+
+function computeRecordHash(record, hmacKey = null) {
+  const payload = {};
+  for (const [k, v] of Object.entries(record)) {
+    if (k === 'record_hash' || k === 'record_hmac') continue;
+    payload[k] = v;
+  }
+  const serialized = canonicalStringify(payload);
+  const hash = crypto.createHash('sha256').update(serialized).digest('hex');
+  if (!hmacKey) return { record_hash: hash, record_hmac: null };
+  const hmac = crypto.createHmac('sha256', String(hmacKey)).update(hash).digest('hex');
+  return { record_hash: hash, record_hmac: hmac };
+}
+
+function readTailChainState(logPath) {
+  if (!logPath || !fs.existsSync(logPath)) return { seq: 0, prev_hash: GENESIS_HASH };
+  const lines = fs.readFileSync(logPath, 'utf8').split('\n').filter((l) => l.trim());
+  if (!lines.length) return { seq: 0, prev_hash: GENESIS_HASH };
+  try {
+    const last = JSON.parse(lines[lines.length - 1]);
+    return {
+      seq: typeof last.seq === 'number' ? last.seq : lines.length,
+      prev_hash: typeof last.record_hash === 'string' ? last.record_hash : GENESIS_HASH,
+    };
+  } catch {
+    return { seq: lines.length, prev_hash: GENESIS_HASH };
+  }
+}
 
 const DEFAULT_POLICY = {
   // Tool allow-list: exact names or "prefix.*" patterns. Empty = no check.
@@ -89,9 +196,23 @@ function normalizeEvent(raw, policy = {}) {
   };
 }
 
-// Append events to a JSONL log (created if absent). Returns stored records.
-function ingest(events, logPath, policy = {}) {
-  const records = (Array.isArray(events) ? events : [events]).map((e) => normalizeEvent(e, policy));
+// Append events to a tamper-evident hash-chained JSONL log (created if absent).
+// Each record receives monotonic `seq`, `prev_hash`, and `record_hash` (SHA-256),
+// plus optional `record_hmac` when options.hmacKey is provided.
+function ingest(events, logPath, policy = {}, options = {}) {
+  const list = Array.isArray(events) ? events : [events];
+  const state = options.chainState ?? readTailChainState(logPath);
+  const hmacKey = options.hmacKey ?? null;
+  const records = list.map((e) => {
+    const base = normalizeEvent(e, policy);
+    state.seq += 1;
+    const chained = { seq: state.seq, prev_hash: state.prev_hash, ...base };
+    const { record_hash, record_hmac } = computeRecordHash(chained, hmacKey);
+    chained.record_hash = record_hash;
+    if (record_hmac) chained.record_hmac = record_hmac;
+    state.prev_hash = record_hash;
+    return chained;
+  });
   if (logPath) {
     fs.appendFileSync(logPath, records.map((r) => JSON.stringify(r)).join('\n') + '\n');
   }
@@ -103,6 +224,76 @@ function readLog(logPath) {
   return fs.readFileSync(logPath, 'utf8').split('\n').filter(Boolean)
     .map((line) => { try { return JSON.parse(line); } catch { return null; } })
     .filter(Boolean);
+}
+
+// Verify tamper-evidence of a JSONL log file or in-memory record array.
+// Detects corrupted JSON lines, sequence gaps, deleted/reordered lines,
+// modified fields, and HMAC mismatches. Legacy unchained records are flagged
+// explicitly and never reported as tamper-verified.
+function verifyAuditLog(logPathOrRecords, options = {}) {
+  const hmacKey = options.hmacKey ?? null;
+  const errors = [];
+  let rawEntries = [];
+  if (typeof logPathOrRecords === 'string') {
+    if (!fs.existsSync(logPathOrRecords)) {
+      return { ok: false, total: 0, verified: 0, legacy_unchained: 0, errors: ['log file not found'] };
+    }
+    const lines = fs.readFileSync(logPathOrRecords, 'utf8').split('\n').filter((l) => l.trim());
+    lines.forEach((line, idx) => {
+      try { rawEntries.push({ line: idx + 1, rec: JSON.parse(line) }); }
+      catch { errors.push({ line: idx + 1, type: 'malformed_json', detail: 'corrupted JSON line' }); }
+    });
+  } else if (Array.isArray(logPathOrRecords)) {
+    rawEntries = logPathOrRecords.map((rec, idx) => ({ line: idx + 1, rec }));
+  } else {
+    return { ok: false, total: 0, verified: 0, legacy_unchained: 0, errors: ['invalid input'] };
+  }
+
+  let expectedSeq = 1;
+  let expectedPrev = GENESIS_HASH;
+  let verified = 0;
+  let legacyUnchained = 0;
+
+  for (const { line, rec } of rawEntries) {
+    if (!rec || typeof rec !== 'object') {
+      errors.push({ line, type: 'invalid_record', detail: 'record is not an object' });
+      continue;
+    }
+    if (typeof rec.record_hash !== 'string' || typeof rec.prev_hash !== 'string') {
+      legacyUnchained++;
+      errors.push({ line, type: 'unchained_record', detail: 'record lacks prev_hash/record_hash chain' });
+      continue;
+    }
+    if (rec.seq !== expectedSeq) {
+      errors.push({ line, type: 'seq_mismatch', detail: `expected seq ${expectedSeq}, got ${rec.seq}` });
+    }
+    if (rec.prev_hash !== expectedPrev) {
+      errors.push({ line, type: 'broken_chain', detail: 'prev_hash does not match prior record_hash (deleted, reordered, or edited line)' });
+    }
+    const { record_hash, record_hmac } = computeRecordHash(rec, hmacKey);
+    if (rec.record_hash !== record_hash) {
+      errors.push({ line, type: 'hash_mismatch', detail: 'record_hash does not match content (tampered record)' });
+    }
+    if (hmacKey) {
+      const got = Buffer.from(String(rec.record_hmac ?? ''), 'utf8');
+      const exp = Buffer.from(String(record_hmac ?? ''), 'utf8');
+      if (typeof rec.record_hmac !== 'string' || got.length !== exp.length || !crypto.timingSafeEqual(got, exp)) {
+        errors.push({ line, type: 'hmac_mismatch', detail: 'record_hmac verification failed' });
+      }
+    }
+    if (!errors.some((e) => e.line === line)) verified++;
+    expectedPrev = rec.record_hash;
+    expectedSeq = (typeof rec.seq === 'number' ? rec.seq : expectedSeq) + 1;
+  }
+
+  return {
+    ok: errors.length === 0,
+    total: rawEntries.length + errors.filter((e) => e.type === 'malformed_json').length,
+    verified,
+    legacy_unchained: legacyUnchained,
+    last_hash: rawEntries.length ? (rawEntries[rawEntries.length - 1].rec?.record_hash ?? null) : null,
+    errors,
+  };
 }
 
 function recipientDomainsOf(rec) {
@@ -365,6 +556,7 @@ ${unclassNote}
 }
 
 module.exports = {
-  DEFAULT_POLICY, normalizeEvent, ingest, readLog,
+  DEFAULT_POLICY, GENESIS_HASH, validatePolicy, computeRecordHash, readTailChainState,
+  normalizeEvent, ingest, readLog, verifyAuditLog,
   detectAnomalies, summarize, renderReport, renderDashboard, toolMatches,
 };

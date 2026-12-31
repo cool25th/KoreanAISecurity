@@ -4,7 +4,8 @@ export const {
   createOpenAIToolHandler, wrapCallTool, createIngestHandler, parseArgs,
   createNotifier, notifierFromEnv, slackChannel, kakaoWorkChannel,
   kakaoMemoChannel, genericWebhookChannel, emailChannel, formatAlert,
-  DEFAULT_POLICY, normalizeEvent, ingest, readLog,
+  DEFAULT_POLICY, GENESIS_HASH, validatePolicy, computeRecordHash,
+  normalizeEvent, ingest, readLog, verifyAuditLog,
   detectAnomalies, summarize, renderReport, renderDashboard,
   gateDecision, detect, maskText, redactValue, hashArgs, auditRecord, luhnOk,
 } = mod;

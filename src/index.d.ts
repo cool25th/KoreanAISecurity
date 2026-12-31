@@ -192,6 +192,7 @@ export declare function queryOsv(
 ): Promise<unknown[]>;
 export declare function cvss3BaseScore(vector: string): number | null;
 export declare function severityLabel(vuln: Record<string, unknown>): string;
+export declare function isLicenseAllowed(expr: string, allowSet?: Set<string>): boolean;
 
 // --- Packaged dataset loaders ---
 export interface LoadedDataset<TCase = Record<string, unknown>> {
@@ -242,6 +243,17 @@ export declare function validateLedger(ledger: Record<string, unknown>): string[
 export declare function evaluateEvidence(ledger: Record<string, unknown>): Record<string, unknown>;
 export declare function renderEvidenceMarkdown(result: Record<string, unknown>): string;
 
+// --- Enterprise CI exporters (SARIF 2.1.0 & JUnit XML) ---
+export declare const SARIF_SCHEMA: string;
+export declare function toSarif(
+  report: Record<string, unknown>,
+  options?: { suite?: string; artifactUri?: string },
+): Record<string, unknown>;
+export declare function toJunitXml(
+  report: Record<string, unknown>,
+  options?: { suite?: string },
+): string;
+
 // --- Behavior monitoring SDK, adapters, alerts, privacy guard ---
 export interface MonitorPolicy {
   allowed_tools?: string[];
@@ -265,6 +277,8 @@ export interface MonitorPolicy {
 export interface MonitorOptions {
   policy?: MonitorPolicy;
   logPath?: string | null;
+  hmacKey?: string | null;
+  maxMemoryRecords?: number;
   actor?: string;
   session_id?: string | null;
   enforce?: boolean;
@@ -314,10 +328,21 @@ export interface Monitor {
   report(): { summary: unknown; anomalies: Anomaly[]; markdown: string; html: string };
   notifyReport(opts?: { force?: boolean }): Promise<NotifyResult>;
   flushNotifications(): Promise<NotifyResult[]>;
+  verifyLog(): { ok: boolean; total: number; verified: number; legacy_unchained: number; last_hash: string | null; errors: unknown[] };
   records(): unknown[];
 }
 
 export declare const DEFAULT_POLICY: MonitorPolicy;
+export declare const GENESIS_HASH: string;
+export declare function validatePolicy(policy?: MonitorPolicy | null): { ok: boolean; errors: string[] };
+export declare function computeRecordHash(
+  record: Record<string, unknown>,
+  hmacKey?: string | null,
+): { record_hash: string; record_hmac: string | null };
+export declare function verifyAuditLog(
+  logPathOrRecords: string | unknown[],
+  options?: { hmacKey?: string | null },
+): { ok: boolean; total: number; verified: number; legacy_unchained: number; last_hash: string | null; errors: unknown[] };
 export declare function createMonitor(options?: MonitorOptions): Monitor;
 export declare class MonitorBlockedError extends Error {
   tool: string; decision: string; reasons: string[];
@@ -334,7 +359,7 @@ export declare function wrapCallTool(
 ): (request: { name: string; arguments?: unknown }) => Promise<unknown>;
 export declare function createIngestHandler(
   monitorOrOptions?: Monitor | MonitorOptions,
-  options?: { maxBytes?: number },
+  options?: { maxBytes?: number; authToken?: string | null },
 ): (req: unknown, res: unknown) => void;
 export declare function parseArgs(raw: unknown): Record<string, unknown>;
 export declare function createNotifier(options?: NotifierOptions): Notifier;
